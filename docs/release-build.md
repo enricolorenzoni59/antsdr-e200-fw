@@ -7,6 +7,10 @@ Host regression checks run on standard GitHub-hosted runners. The optional
 manual full-build workflow requires a self-hosted Linux x86-64 runner labeled
 `e200-build` with Docker, at least 8 GiB RAM and 70 GiB free disk. Registering that
 runner is separate administration; no full build runs automatically on pushes.
+`.github/workflows/hosted-build-probe.yml` measures whether a standard
+GitHub-hosted runner is enough instead: CPU, RAM, free disk after removing
+preinstalled tools, per-stage build time and peak disk use. It uploads only
+logs and measurements, never firmware binaries.
 
 Run `./build.sh` on Linux x86-64. It detects Docker access, uses two jobs by
 default, preserves a build log and verifies the packaged checksums.
