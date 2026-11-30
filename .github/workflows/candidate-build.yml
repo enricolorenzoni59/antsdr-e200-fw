@@ -23,7 +23,7 @@ on:
         options:
           - '14.2'
           - '15.2'
-        default: '14.2'
+        default: '15.2'
       runner:
         description: github-hosted pulls the builder images from GHCR; self-hosted uses the e200-build runner
         type: choice
