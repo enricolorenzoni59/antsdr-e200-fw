@@ -28,12 +28,44 @@ build_image() {
     done
     return 1
 }
+# Optional: pull prebuilt builder images instead of building them, for example
+# E200_BUILDER_REGISTRY=ghcr.io/<owner> (published by builder-images.yml). The
+# tag is the Git tree hash of containers/, so an image always matches the
+# committed Dockerfiles; uncommitted changes there are refused.
+builder_tag() {
+    git -C "$project" diff --quiet HEAD -- containers || {
+        echo 'containers/ has uncommitted changes; unset E200_BUILDER_REGISTRY to build locally' >&2
+        return 1
+    }
+    git -C "$project" rev-parse HEAD:containers
+}
+pull_image() {
+    local attempt
+    for attempt in 1 2 3; do
+        "${docker[@]}" pull --quiet "$1" && return 0
+        [[ $attempt == 3 ]] && break
+        sleep $((attempt * 10))
+    done
+    echo "Cannot pull $1; publish it with the builder-images workflow" >&2
+    return 1
+}
 if step images; then
-    build_image -t e200-release-kernel-base "$project/containers/kernel"
-    build_image --build-arg BASE_IMAGE=e200-release-kernel-base -t e200-release-kernel "$project/containers/kernel-gcc15"
-    build_image -t e200-release-userspace-base "$project/containers/userspace"
-    build_image --build-arg BASE_IMAGE=e200-release-userspace-base -t e200-release-userspace "$project/containers/userspace-next"
-    build_image --build-arg BUILDER_IMAGE=e200-release-userspace -t e200-release-package "$project/containers/package"
+    if [[ -n ${E200_BUILDER_REGISTRY:-} ]]; then
+        tag=$(builder_tag)
+        : > "$work/evidence/builder-images.txt"
+        for image in e200-release-kernel e200-release-userspace e200-release-package; do
+            pull_image "$E200_BUILDER_REGISTRY/$image:$tag"
+            "${docker[@]}" tag "$E200_BUILDER_REGISTRY/$image:$tag" "$image"
+            "${docker[@]}" image inspect "$image" --format '{{index .RepoDigests 0}}' \
+                >> "$work/evidence/builder-images.txt"
+        done
+    else
+        build_image -t e200-release-kernel-base "$project/containers/kernel"
+        build_image --build-arg BASE_IMAGE=e200-release-kernel-base -t e200-release-kernel "$project/containers/kernel-gcc15"
+        build_image -t e200-release-userspace-base "$project/containers/userspace"
+        build_image --build-arg BASE_IMAGE=e200-release-userspace-base -t e200-release-userspace "$project/containers/userspace-next"
+        build_image --build-arg BUILDER_IMAGE=e200-release-userspace -t e200-release-package "$project/containers/package"
+    fi
 fi
 for image in e200-release-kernel e200-release-userspace e200-release-package; do
     "${docker[@]}" image inspect "$image" --format '{{.Id}}' > "$work/evidence/$image.txt"
