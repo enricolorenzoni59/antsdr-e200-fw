@@ -6,6 +6,7 @@ if [[ ${1:-} == --help ]]; then
     echo 'Usage: ./build.sh (builds build/image.raw)'
     echo 'Requires Linux x86-64, a non-root user, Git and Docker.'
     echo 'Optional: E200_JOBS=2, E200_RELEASE_WORK=/absolute/new/directory, E200_DOCKER_SUDO=0|1'
+    echo '          E200_BUILDER_REGISTRY=ghcr.io/<owner> (pull prebuilt builder images)'
     exit 0
 fi
 [[ $# == 0 ]] || { echo 'Use ./build.sh --help' >&2; exit 2; }
