@@ -1,0 +1,227 @@
+name: Hosted runner feasibility (manual)
+
+# Measures whether a standard GitHub-hosted runner can build the E200 image,
+# so candidate builds would not need the self-hosted e200-build runner.
+#
+# - probe:  report CPU, RAM and disk before and after removing preinstalled
+#           tools (a couple of minutes).
+# - kernel: also build the images, fetch the inputs and prepare and compile
+#           the kernel. A prepared-source hash mismatch is reported, which is
+#           what a kernel bump needs from its first run.
+# - full:   every release stage, as ./build.sh does.
+#
+# Disk use is sampled every 30 s on / and /mnt. Only logs and the disk samples
+# are uploaded; firmware binaries never become Actions artifacts. A pull request
+# that changes this file runs the full mode on its own head.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/hosted-build-probe.yml
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to build
+        required: true
+        default: main
+        type: string
+      mode:
+        description: How far to go
+        type: choice
+        options:
+          - probe
+          - kernel
+          - full
+        default: probe
+      toolchain:
+        description: Userspace toolchain; must match the branch lock file
+        type: choice
+        options:
+          - '14.2'
+          - '15.2'
+        default: '14.2'
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: hosted-build-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    # GitHub-hosted jobs stop at 6 h; leave room for the reporting steps.
+    timeout-minutes: 355
+    env:
+      MODE: ${{ inputs.mode || 'full' }}
+      E200_USERSPACE_TOOLCHAIN: ${{ inputs.toolchain || '14.2' }}
+      E200_DOCKER_SUDO: '0'
+      PYTHONDONTWRITEBYTECODE: '1'
+      # Prebuilt builder images from builder-images.yml; building them here
+      # means reinstalling every package from the slow Ubuntu snapshot.
+      E200_BUILDER_REGISTRY: ghcr.io/${{ github.repository_owner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.ref || github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Report the runner before cleanup
+        run: |
+          set -euo pipefail
+          REPORT=$RUNNER_TEMP/report
+          mkdir -p "$REPORT"
+          {
+            echo "REPORT=$REPORT"
+            echo "SAMPLES=$RUNNER_TEMP/disk-samples.csv"
+          } >> "$GITHUB_ENV"
+          {
+            echo "commit=$(git rev-parse HEAD) mode=$MODE toolchain=$E200_USERSPACE_TOOLCHAIN"
+            echo "cpus=$(nproc)"
+            free -b
+            df -B1 --output=target,size,used,avail / /mnt
+            docker info --format 'docker_root={{.DockerRootDir}}'
+          } | tee "$REPORT/before.txt"
+
+      - name: Remove preinstalled tools the build does not use
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/powershell \
+            /usr/local/share/chromium /usr/lib/jvm /usr/local/julia* /opt/microsoft
+          docker system prune -af >/dev/null
+          sudo swapoff -a || true
+          sudo rm -f /mnt/swapfile /swapfile
+          df -B1 --output=target,size,used,avail / /mnt | tee "$REPORT/after-cleanup.txt"
+
+      - name: Put the release work directory on the larger disk
+        run: |
+          set -euo pipefail
+          root_avail=$(df -B1 --output=avail / | tail -1)
+          mnt_avail=$(df -B1 --output=avail /mnt | tail -1)
+          if [ "$(stat -c %d /mnt)" != "$(stat -c %d /)" ] && [ "$mnt_avail" -gt "$root_avail" ]; then
+            base=/mnt
+          else
+            base=$HOME
+          fi
+          sudo mkdir -p "$base/e200-release"
+          sudo chown "$(id -u):$(id -g)" "$base/e200-release"
+          echo "E200_RELEASE_WORK=$base/e200-release" >> "$GITHUB_ENV"
+          gib=$((1024 * 1024 * 1024))
+          {
+            echo "## Runner capacity"
+            echo
+            echo "| | Value |"
+            echo "| --- | --- |"
+            echo "| CPUs | $(nproc) |"
+            echo "| RAM | $(( $(free -b | awk '/^Mem:/{print $2}') / gib )) GiB |"
+            echo "| Free on / after cleanup | $((root_avail / gib)) GiB |"
+            echo "| Free on /mnt after cleanup | $((mnt_avail / gib)) GiB |"
+            echo "| Work directory | $base/e200-release |"
+            echo "| Docker root | $(docker info --format '{{.DockerRootDir}}') |"
+          } | tee -a "$GITHUB_STEP_SUMMARY" "$REPORT/summary.md"
+
+      - name: Log in to GHCR
+        if: env.MODE != 'probe'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: printf '%s\n' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Start disk sampling
+        if: env.MODE != 'probe'
+        run: |
+          set -euo pipefail
+          echo 'utc,root_used,root_avail,mnt_used,mnt_avail' > "$SAMPLES"
+          # The sampler script is single-quoted on purpose: it expands in the child.
+          # shellcheck disable=SC2016
+          nohup bash -c '
+            while :; do
+              printf "%s,%s,%s\n" "$(date -u +%FT%TZ)" \
+                "$(df -B1 --output=used,avail / | tail -1 | awk "{print \$1\",\"\$2}")" \
+                "$(df -B1 --output=used,avail /mnt | tail -1 | awk "{print \$1\",\"\$2}")"
+              sleep 30
+            done' >> "$SAMPLES" 2>/dev/null &
+
+      - name: Build
+        if: env.MODE != 'probe'
+        timeout-minutes: 330
+        env:
+          E200_JOBS: '4'
+        run: |
+          set -euo pipefail
+          case "$MODE" in
+            kernel) stages='images fetch kernel' ;;
+            full) stages='images fetch kernel userspace iiod test package' ;;
+            *) echo "Unknown mode $MODE" >&2; exit 2 ;;
+          esac
+          echo 'stage,seconds,status' > "$REPORT/stages.csv"
+          for stage in $stages; do
+            start=$SECONDS
+            status=ok
+            bash scripts/build/release.sh "$stage" 2>&1 | tee -a "$REPORT/build.log" || status=failed
+            echo "$stage,$((SECONDS - start)),$status" | tee -a "$REPORT/stages.csv"
+            [ "$status" = ok ] || exit 1
+          done
+          if [ "$MODE" = full ]; then
+            (cd "$E200_RELEASE_WORK/package/sd" && sha256sum -c SHA256SUMS && sha256sum e200-sd.img) \
+              | tee -a "$REPORT/build.log"
+          fi
+
+      - name: Report prepared kernel hashes
+        if: always() && env.MODE != 'probe'
+        run: |
+          set -euo pipefail
+          root="$E200_RELEASE_WORK/next/kernel612"
+          for name in prepared.diff prepared-files.json; do
+            if [ -f "$root/$name" ]; then
+              sha256sum "$root/$name" | tee -a "$REPORT/prepared-hashes.txt"
+            fi
+          done
+
+      - name: Summarize time and peak disk use
+        if: always() && env.MODE != 'probe'
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY" "$REPORT/summary.md"
+          import csv, os
+          from pathlib import Path
+          gib = 1024 ** 3
+          report = Path(os.environ['REPORT'])
+          print('\n## Build stages\n')
+          print('| Stage | Minutes | Status |\n| --- | --- | --- |')
+          stages = report / 'stages.csv'
+          if stages.exists():
+              for row in csv.DictReader(stages.open()):
+                  print(f"| {row['stage']} | {int(row['seconds']) / 60:.1f} | {row['status']} |")
+          rows = list(csv.DictReader(open(os.environ['SAMPLES'])))
+          if rows:
+              first = rows[0]
+              print('\n## Disk use (GiB)\n')
+              print('| Filesystem | Used at start | Peak used | Growth | Lowest free |')
+              print('| --- | --- | --- | --- | --- |')
+              for fs in ('root', 'mnt'):
+                  used = [int(r[f'{fs}_used']) for r in rows]
+                  avail = [int(r[f'{fs}_avail']) for r in rows]
+                  start = int(first[f'{fs}_used'])
+                  print(f'| {"/" if fs == "root" else "/mnt"} | {start / gib:.1f} | '
+                        f'{max(used) / gib:.1f} | {(max(used) - start) / gib:.1f} | '
+                        f'{min(avail) / gib:.1f} |')
+              print(f'\n{len(rows)} samples, every 30 s.')
+          hashes = report / 'prepared-hashes.txt'
+          if hashes.exists():
+              print('\n## Prepared kernel source\n\n```\n' + hashes.read_text() + '```')
+          PY
+          cp "$SAMPLES" "$REPORT/" 2>/dev/null || true
+          cp "$E200_RELEASE_WORK/evidence/builder-images.txt" "$REPORT/" 2>/dev/null || true
+          docker system df | tee "$REPORT/docker-df.txt" || true
+
+      - name: Preserve the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: hosted-build-report
+          retention-days: 14
+          if-no-files-found: ignore
+          path: ${{ runner.temp }}/report
