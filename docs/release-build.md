@@ -3,10 +3,26 @@
 Status: native-libiio-1 migration; full ARM build and hardware qualification pending. The public workflow
 creates a new artifact; the historical laboratory image is not a substitute.
 
-Host regression checks run on standard GitHub-hosted runners. The optional
-manual full-build workflow requires a self-hosted Linux x86-64 runner labeled
-`e200-build` with Docker, at least 8 GiB RAM and 70 GiB free disk. Registering that
-runner is separate administration; no full build runs automatically on pushes.
+Host regression checks run on standard GitHub-hosted runners. The manual
+candidate build (`candidate-build.yml`) runs by default on a GitHub-hosted
+`ubuntu-24.04` runner: a full build took about 67 minutes with 14.8 GiB peak
+disk growth and produced the same SD image as the self-hosted runner. It can
+still select the self-hosted Linux x86-64 runner labeled `e200-build` (Docker,
+at least 8 GiB RAM and 70 GiB free disk). No full build runs automatically on
+pushes.
+`.github/workflows/hosted-build-probe.yml` measures whether a standard
+GitHub-hosted runner is enough instead: CPU, RAM, free disk after removing
+preinstalled tools, per-stage build time and peak disk use. It uploads only
+logs and measurements, never firmware binaries.
+
+Building the five builder images reinstalls every package from the dated
+Ubuntu snapshot, which can take hours from GitHub-hosted runners.
+`.github/workflows/builder-images.yml` publishes them to GHCR, tagged with the
+Git tree hash of `containers/`. Set `E200_BUILDER_REGISTRY=ghcr.io/<owner>` to
+pull those instead of building them (after `docker login ghcr.io` if the
+packages are private). The pulled digests are recorded in
+`evidence/builder-images.txt`. Without the variable, the images are built
+locally as before.
 
 Run `./build.sh` on Linux x86-64. It detects Docker access, uses two jobs by
 default, preserves a build log and verifies the packaged checksums.

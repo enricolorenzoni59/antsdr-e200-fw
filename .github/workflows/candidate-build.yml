@@ -1,7 +1,9 @@
 name: Candidate build (manual)
 
-# Builds an arbitrary branch or commit with the self-hosted E200 builder and
-# uploads the compressed SD image to an unpublished draft release. Draft
+# Builds an arbitrary branch or commit and uploads the compressed SD image to
+# an unpublished draft release. By default it runs on a GitHub-hosted runner
+# with the builder images from GHCR (builder-images.yml); the self-hosted
+# e200-build runner remains available. Draft
 # releases are visible only to repository writers; firmware binaries are not
 # uploaded as Actions artifacts. Use this to test a PR candidate on hardware.
 on:
@@ -22,32 +24,60 @@ on:
           - '14.2'
           - '15.2'
         default: '14.2'
+      runner:
+        description: github-hosted pulls the builder images from GHCR; self-hosted uses the e200-build runner
+        type: choice
+        options:
+          - github-hosted
+          - self-hosted
+        default: github-hosted
 
 permissions:
   contents: read
 
+# Only the single self-hosted builder needs serializing; hosted runs are independent.
 concurrency:
-  group: e200-full-build-${{ github.repository }}
+  group: ${{ inputs.runner == 'self-hosted' && format('e200-full-build-{0}', github.repository) || format('e200-candidate-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
   build:
-    runs-on: [self-hosted, linux, x64, e200-build]
+    runs-on: ${{ inputs.runner == 'self-hosted' && fromJSON('["self-hosted","linux","x64","e200-build"]') || 'ubuntu-24.04' }}
     permissions:
       contents: write
-    timeout-minutes: 360
+      packages: read
+    # GitHub-hosted jobs stop at 6 h; a hosted build took about 67 minutes.
+    timeout-minutes: ${{ inputs.runner == 'self-hosted' && 360 || 300 }}
     env:
-      E200_JOBS: '2'
+      E200_JOBS: ${{ inputs.runner == 'self-hosted' && '2' || '4' }}
+      # Hosted runners pull the builder images published by builder-images.yml.
+      E200_BUILDER_REGISTRY: ${{ inputs.runner != 'self-hosted' && format('ghcr.io/{0}', github.repository_owner) || '' }}
+      # Measured on ubuntu-24.04: 14.8 GiB peak growth on a clean work tree.
+      # The self-hosted runner keeps the documented 70 GiB threshold.
+      E200_MIN_FREE_GIB: ${{ inputs.runner == 'self-hosted' && '70' || '40' }}
       PYTHONDONTWRITEBYTECODE: '1'
       CANDIDATE_REF: ${{ inputs.ref }}
       CANDIDATE_LABEL: ${{ inputs.label }}
       E200_USERSPACE_TOOLCHAIN: ${{ inputs.toolchain }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ inputs.ref }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Prepare the GitHub-hosted runner
+        if: inputs.runner != 'self-hosted'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/powershell \
+            /usr/local/share/chromium /usr/lib/jvm /usr/local/julia* /opt/microsoft
+          docker system prune -af >/dev/null
+          printf '%s\n' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          df -h /
 
       - name: Validate the candidate identity
         run: |
@@ -62,8 +92,8 @@ jobs:
           printf 'candidate=%s\nref=%s\ncommit=%s\ntoolchain=%s\n' \
             "$CANDIDATE_LABEL" "$CANDIDATE_REF" "$sha" "$E200_USERSPACE_TOOLCHAIN"
           avail=$(df -B1 --output=avail "$RUNNER_TEMP" | tail -1)
-          test "$avail" -ge $((70 * 1024 * 1024 * 1024)) || {
-            echo "Insufficient free space in RUNNER_TEMP: $avail bytes" >&2
+          test "$avail" -ge $((E200_MIN_FREE_GIB * 1024 * 1024 * 1024)) || {
+            echo "Insufficient free space in RUNNER_TEMP: $avail bytes (need $E200_MIN_FREE_GIB GiB)" >&2
             exit 1
           }
 
@@ -125,7 +155,7 @@ jobs:
 
       - name: Preserve the build log
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: candidate-build-log
           retention-days: 14
