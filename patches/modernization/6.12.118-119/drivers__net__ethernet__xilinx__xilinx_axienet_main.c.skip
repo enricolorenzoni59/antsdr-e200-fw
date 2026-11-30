@@ -1,0 +1,2 @@
+5f2a963b547dd5d9fc5e8628bccc5484a15a890a384d67a73972b93be07247fb
+Upstream 6.12.119 adds axienet_free_tx_bufs() to release TX ring mappings and skbs on teardown. The ADI xilinx_axienet_main.c has a different multi-queue ring layout, so the three-way merge conflicts. The driver is not built for the E200 (CONFIG_NET_VENDOR_XILINX is not set; Ethernet is the PS GEM/macb), so retain the ADI file for this candidate and review the TX teardown fix separately before enabling AXI Ethernet.

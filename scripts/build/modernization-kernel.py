@@ -13,6 +13,12 @@ root = Path('/next/kernel612')
 project = Path('/project')
 lock = json.loads((project / 'configs/modernization.lock.json').read_text())
 expected_downloads = {p['url']: p['sha256'] for p in lock['kernel']['stable_patches']}
+stable_first = int(lock['kernel']['stable_from'].removeprefix('6.12.'))
+stable_last = int(lock['kernel']['stable_target'].removeprefix('6.12.'))
+if sorted(expected_downloads) != sorted(
+        f'https://cdn.kernel.org/pub/linux/kernel/v6.x/incr/patch-6.12.{n}-{n+1}.xz'
+        for n in range(stable_first, stable_last)):
+    raise SystemExit('stable_patches must list exactly stable_from..stable_target')
 root.mkdir(parents=True, exist_ok=True)
 downloads = root / 'downloads'
 downloads.mkdir(exist_ok=True)
@@ -37,7 +43,7 @@ def fetch(n):
 
 
 with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-    patches = list(pool.map(fetch, range(77, 115)))
+    patches = list(pool.map(fetch, range(stable_first, stable_last)))
 (root / 'downloads.json').write_text(json.dumps(patches, indent=2) + '\n')
 source = root / 'modern-linux'
 if not source.exists():
@@ -45,7 +51,7 @@ if not source.exists():
 assert subprocess.check_output(['git', '-C', str(source), 'rev-parse', 'HEAD'], text=True).strip() == 'bf1d49f17fa9e15bc40be2615ef67cdf023f660a'
 progress = root / 'stable-progress.json'
 done = json.loads(progress.read_text()) if progress.exists() else []
-for n, entry in enumerate(patches, 77):
+for n, entry in enumerate(patches, stable_first):
     if n in done:
         continue
     print('APPLY', entry['url'], flush=True)

@@ -1,0 +1,2 @@
+c1ea4f0f8b20236056dff28db0e139fecf28a8590eff57b70738a303a6ae0fe5
+Upstream 6.12.119 masks the data-width and active-channel fields of the Xilinx audio formatter control register before setting them. The ADI xlnx_formatter_pcm.c differs around this code, so the three-way merge conflicts. Sound is not built for the E200 (zynq_e200_defconfig enables neither CONFIG_SOUND nor CONFIG_SND), so retain the ADI file for this candidate and review the fix separately.
