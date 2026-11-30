@@ -1,0 +1,107 @@
+name: Builder images
+
+# Builds the five Docker builder images exactly as scripts/build/release.sh
+# does and publishes the three used by the build stages to GHCR:
+#   ghcr.io/<owner>/e200-release-{kernel,userspace,package}:<tree>
+# <tree> is the Git tree hash of containers/, so a tag always corresponds to
+# one set of Dockerfiles and an existing tag is never rebuilt. Builds pull them
+# with E200_BUILDER_REGISTRY=ghcr.io/<owner> instead of reinstalling every
+# package from the Ubuntu snapshot. The images hold only Ubuntu packages and
+# toolchains, no firmware.
+on:
+  push:
+    branches: [main]
+    paths:
+      - containers/**
+      - .github/workflows/builder-images.yml
+  pull_request:
+    paths:
+      - containers/**
+      - .github/workflows/builder-images.yml
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Where to build (the Ubuntu snapshot can be slow from GitHub-hosted runners)
+        type: choice
+        options:
+          - ubuntu-24.04
+          - self-hosted
+        default: ubuntu-24.04
+
+permissions:
+  contents: read
+
+concurrency:
+  group: builder-images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    # Pull requests from forks cannot publish packages.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ inputs.runner == 'self-hosted' && fromJSON('["self-hosted","linux","x64","e200-build"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 330
+    permissions:
+      contents: read
+      packages: write
+    env:
+      E200_DOCKER_SUDO: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: printf '%s\n' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Find missing images
+        id: plan
+        run: |
+          set -euo pipefail
+          registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          tag=$(git rev-parse HEAD:containers)
+          missing=0
+          for image in e200-release-kernel e200-release-userspace e200-release-package; do
+            if docker manifest inspect "$registry/$image:$tag" >/dev/null 2>&1; then
+              echo "present: $registry/$image:$tag"
+            else
+              echo "missing: $registry/$image:$tag"
+              missing=1
+            fi
+          done
+          {
+            echo "registry=$registry"
+            echo "tag=$tag"
+            echo "missing=$missing"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build the images
+        if: steps.plan.outputs.missing == '1'
+        run: |
+          set -euo pipefail
+          E200_RELEASE_WORK="$RUNNER_TEMP/builder-images-$GITHUB_RUN_ID" \
+            bash scripts/build/release.sh images
+
+      - name: Publish the images
+        if: steps.plan.outputs.missing == '1'
+        env:
+          REGISTRY: ${{ steps.plan.outputs.registry }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          set -euo pipefail
+          source_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          {
+            echo "## Builder images for containers/ tree \`$TAG\`"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          for image in e200-release-kernel e200-release-userspace e200-release-package; do
+            ref="$REGISTRY/$image:$TAG"
+            # Link the package to this repository so its workflows can pull it.
+            printf 'FROM %s\nLABEL org.opencontainers.image.source=%s\nLABEL org.opencontainers.image.revision=%s\n' \
+              "$image" "$source_url" "$GITHUB_SHA" | docker build --quiet -t "$ref" -
+            docker push --quiet "$ref"
+            digest=$(docker image inspect "$ref" --format '{{index .RepoDigests 0}}')
+            echo "- \`$digest\`" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
