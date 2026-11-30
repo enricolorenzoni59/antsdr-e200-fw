@@ -12,6 +12,15 @@ GitHub-hosted runner is enough instead: CPU, RAM, free disk after removing
 preinstalled tools, per-stage build time and peak disk use. It uploads only
 logs and measurements, never firmware binaries.
 
+Building the five builder images reinstalls every package from the dated
+Ubuntu snapshot, which can take hours from GitHub-hosted runners.
+`.github/workflows/builder-images.yml` publishes them to GHCR, tagged with the
+Git tree hash of `containers/`. Set `E200_BUILDER_REGISTRY=ghcr.io/<owner>` to
+pull those instead of building them (after `docker login ghcr.io` if the
+packages are private). The pulled digests are recorded in
+`evidence/builder-images.txt`. Without the variable, the images are built
+locally as before.
+
 Run `./build.sh` on Linux x86-64. It detects Docker access, uses two jobs by
 default, preserves a build log and verifies the packaged checksums.
 The default output is

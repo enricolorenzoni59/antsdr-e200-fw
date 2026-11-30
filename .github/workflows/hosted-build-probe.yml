@@ -42,6 +42,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 concurrency:
   group: hosted-build-probe-${{ github.ref }}
@@ -57,6 +58,9 @@ jobs:
       E200_USERSPACE_TOOLCHAIN: ${{ inputs.toolchain || '14.2' }}
       E200_DOCKER_SUDO: '0'
       PYTHONDONTWRITEBYTECODE: '1'
+      # Prebuilt builder images from builder-images.yml; building them here
+      # means reinstalling every package from the slow Ubuntu snapshot.
+      E200_BUILDER_REGISTRY: ghcr.io/${{ github.repository_owner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -118,6 +122,12 @@ jobs:
             echo "| Work directory | $base/e200-release |"
             echo "| Docker root | $(docker info --format '{{.DockerRootDir}}') |"
           } | tee -a "$GITHUB_STEP_SUMMARY" "$REPORT/summary.md"
+
+      - name: Log in to GHCR
+        if: env.MODE != 'probe'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: printf '%s\n' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
       - name: Start disk sampling
         if: env.MODE != 'probe'
@@ -204,6 +214,7 @@ jobs:
               print('\n## Prepared kernel source\n\n```\n' + hashes.read_text() + '```')
           PY
           cp "$SAMPLES" "$REPORT/" 2>/dev/null || true
+          cp "$E200_RELEASE_WORK/evidence/builder-images.txt" "$REPORT/" 2>/dev/null || true
           docker system df | tee "$REPORT/docker-df.txt" || true
 
       - name: Preserve the report
