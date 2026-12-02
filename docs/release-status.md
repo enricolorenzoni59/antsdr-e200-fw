@@ -1,8 +1,33 @@
 # Qualification status
 
-Developer preview. The current candidate migrates all firmware libraries and
-tools to native libiio 1.0.0, without the v0 ABI shim. It retains v0 network
-protocol support.
+Developer preview. The current candidate runs Linux 6.12.120 and native libiio
+1.1.0 (upstream `main` e6064c81) for all firmware libraries, tools and iiod,
+without the v0 ABI shim. It retains v0 network protocol support.
+
+## Linux 6.12.120 / libiio 1.1.0 image (2026-12-02)
+
+`main` at `2a380640` was built and written to the test microSD with matching
+readback. Image SHA256:
+`09cc3c8acc00e46343e8cae2c191f2ff42ecec90e292538529ccb014439f9375`.
+It booted automatically after a software reboot.
+
+Checks that passed:
+
+- TX: single-frame and last-block delivery (#29), with all three clients.
+- Legacy TX streams at 9.14 and 15 MS/s, with no underflow or RF gaps, while
+  native clients connect (#30).
+- Native TX at 20 MS/s.
+- Native RX at 24 MS/s for 120 s, with no overflow, with libiio 1.1.0 and
+  1.0.0 clients.
+- The local self-test.
+
+Still pending for this image:
+
+- physical cold boot;
+- 10-minute runs;
+- a re-test of the new-SSH RX overflow.
+
+See the [validation record](validation-2026-12-02.md).
 
 ## Native-IIO image (2026-10-27)
 
