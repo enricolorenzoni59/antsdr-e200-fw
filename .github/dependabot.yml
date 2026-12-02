@@ -40,5 +40,8 @@ updates:
 
 # Dependabot cannot track the kernel, Buildroot, libiio, libad9361, vendor
 # BSP or the Arm toolchain: they are pinned by lock files and Buildroot
-# recipes, not by a supported package manifest. The scheduled workflow in
-# .github/workflows/upstream-watch.yml covers those.
+# recipes, not by a supported package manifest.
+# - .github/workflows/upstream-bump.yml opens draft pull requests for libiio
+#   main, Buildroot stable releases, Linux 6.12.y stable and the ADI kernel
+#   release branch.
+# - .github/workflows/upstream-watch.yml keeps the overview issue for the rest.
