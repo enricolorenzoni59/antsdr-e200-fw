@@ -23,6 +23,9 @@ def install(buildroot, external):
             raise ValueError(f'Missing upstream package: {target}')
         for patch in target.glob('*.patch'):
             data = patch.read_bytes()
+            ours = recipes / patch.name
+            if package == 'libiio' and ours.is_file() and ours.read_bytes() == data:
+                continue  # Installed by an earlier run of this script.
             blob = hashlib.sha1(f'blob {len(data)}\0'.encode() + data).hexdigest()
             if package != 'libiio' or OBSOLETE_PATCHES.get(patch.name) != blob:
                 raise ValueError(f'Unexpected upstream package patch: {patch}')
