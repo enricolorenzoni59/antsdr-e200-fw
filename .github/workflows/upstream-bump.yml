@@ -1,0 +1,171 @@
+name: Upstream dependency bumps
+
+# Opens (or refreshes) one draft pull request per pinned component that has a
+# newer upstream: libiio main, Buildroot stable releases, Linux 6.12.y stable
+# and the ADI kernel release branch. Dependabot covers GitHub Actions, the
+# Python test requirements and the builder base images; upstream-watch.yml
+# keeps the overview issue.
+#
+# Pull requests and pushes made with GITHUB_TOKEN do not trigger other
+# workflows, so this job dispatches the host checks and a candidate build
+# on each bump branch itself.
+on:
+  schedule:
+    - cron: '30 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      component:
+        description: Component to bump (all = every component)
+        type: choice
+        options: [all, libiio, buildroot, linux-stable, adi-kernel]
+        default: all
+      candidate:
+        description: Dispatch a candidate build for each new bump
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream-bump
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+      packages: read
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        component: [libiio, buildroot, linux-stable, adi-kernel]
+    env:
+      COMPONENT: ${{ matrix.component }}
+      BRANCH: bump/${{ matrix.component }}
+      GH_TOKEN: ${{ github.token }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Skip components that were not selected
+        id: select
+        run: |
+          wanted='${{ inputs.component }}'
+          if [ -z "$wanted" ] || [ "$wanted" = all ] || [ "$wanted" = "$COMPONENT" ]; then
+            echo run=true >> "$GITHUB_OUTPUT"
+          else
+            echo run=false >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: steps.select.outputs.run == 'true'
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+
+      - name: Apply the bump
+        id: bump
+        if: steps.select.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          python3 scripts/ci/upstream_bump.py "$COMPONENT" --summary "$RUNNER_TEMP/summary.json" > /dev/null
+          changed=$(python3 -c 'import json,sys; print(str(json.load(open(sys.argv[1]))["changed"]).lower())' "$RUNNER_TEMP/summary.json")
+          latest=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["latest"])' "$RUNNER_TEMP/summary.json")
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+          # An open bump PR that already carries this version needs no update.
+          if [ "$changed" = true ] && git ls-remote --exit-code origin "refs/heads/$BRANCH" >/dev/null; then
+            git fetch -q origin "$BRANCH"
+            if git show "origin/$BRANCH:configs/modernization.lock.json" "origin/$BRANCH:configs/release.lock.json" \
+                 | grep -qF "$latest"; then
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+              echo "$BRANCH already proposes $latest"
+            fi
+          fi
+
+      - name: Check the E200 iiod patches against the new libiio
+        id: libiio
+        if: steps.bump.outputs.changed == 'true' && matrix.component == 'libiio'
+        run: |
+          set -uo pipefail
+          sudo apt-get install -y -qq cmake libxml2-dev libzstd-dev bison flex >/dev/null
+          if python3 scripts/build/prepare-transport-tests.py > "$RUNNER_TEMP/libiio.log" 2>&1; then
+            count=$(find profiles/iq24-v1/patches -name '*.patch' | wc -l | tr -d ' ')
+            echo "check=All $count E200 iiod patches apply to the new commit." >> "$GITHUB_OUTPUT"
+          else
+            echo "check=**The E200 iiod patches do not apply to the new commit**; see the bump job log." >> "$GITHUB_OUTPUT"
+            tail -40 "$RUNNER_TEMP/libiio.log"
+          fi
+
+      - name: Recompute the prepared kernel hashes
+        id: kernel
+        if: steps.bump.outputs.changed == 'true' && (matrix.component == 'linux-stable' || matrix.component == 'adi-kernel')
+        run: |
+          set -uo pipefail
+          printf '%s\n' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          tag=$(git rev-parse HEAD:containers)
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER}/e200-release-kernel:$tag"
+          docker pull -q "$image"
+          work="$RUNNER_TEMP/kernel"
+          mkdir -p "$work/baseline" "$work/next"
+          python3 scripts/build/fetch-edge.py linux --destination "$work/baseline/modern-linux"
+          if docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e E200_KERNEL_RECORD_HASHES=1 \
+               -v "$PWD:/project:ro" -v "$work/baseline:/baseline:ro" -v "$work/next:/next" \
+               "$image" python3 /project/scripts/build/modernization-kernel.py > "$RUNNER_TEMP/kernel.log" 2>&1; then
+            python3 - "$work/next/kernel612/prepared-hashes.json" <<'PY'
+          import json, sys
+          from pathlib import Path
+          hashes = json.loads(Path(sys.argv[1]).read_text())
+          path = Path('configs/modernization.lock.json')
+          lock = json.loads(path.read_text())
+          lock['kernel'].update(hashes)
+          path.write_text(json.dumps(lock, indent=2, ensure_ascii=False) + '\n')
+          PY
+            echo "check=Kernel source prepared in the kernel builder; prepared-source hashes updated." >> "$GITHUB_OUTPUT"
+            echo ok=true >> "$GITHUB_OUTPUT"
+          else
+            echo "check=**Kernel preparation failed** (for example a stable merge conflict that needs a resolution in patches/modernization); hashes not updated. Last log line: \`$(tail -1 "$RUNNER_TEMP/kernel.log" | tr -d '\`' | cut -c1-200)\`" >> "$GITHUB_OUTPUT"
+            echo ok=false >> "$GITHUB_OUTPUT"
+            tail -40 "$RUNNER_TEMP/kernel.log"
+          fi
+
+      - name: Open or refresh the draft pull request
+        id: pr
+        if: steps.bump.outputs.changed == 'true'
+        env:
+          CHECK_LIBIIO: ${{ steps.libiio.outputs.check }}
+          CHECK_KERNEL: ${{ steps.kernel.outputs.check }}
+        run: |
+          set -euo pipefail
+          checks=()
+          [ -n "$CHECK_LIBIIO" ] && checks+=(--check "$CHECK_LIBIIO")
+          [ -n "$CHECK_KERNEL" ] && checks+=(--check "$CHECK_KERNEL")
+          python3 scripts/ci/upstream_bump.py render --summary "$RUNNER_TEMP/summary.json" "${checks[@]}" > "$RUNNER_TEMP/body.md"
+          title=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["title"])' "$RUNNER_TEMP/summary.json")
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout -B "$BRANCH"
+          git add -A configs profiles scripts tests
+          git commit -q -m "$title" -m "Automated by .github/workflows/upstream-bump.yml."
+          git push -q --force origin "$BRANCH"
+          number=$(gh pr list --head "$BRANCH" --state open --json number -q '.[0].number')
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --draft --base "${{ github.event.repository.default_branch }}" --head "$BRANCH" \
+              --title "$title" --body-file "$RUNNER_TEMP/body.md" --label dependencies
+          fi
+
+      - name: Dispatch host checks and a candidate build
+        if: steps.bump.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          gh workflow run host.yml --ref "$BRANCH"
+          if [ '${{ inputs.candidate }}' != false ] && [ '${{ steps.kernel.outputs.ok }}' != false ]; then
+            gh workflow run candidate-build.yml --ref "${{ github.event.repository.default_branch }}" \
+              -f ref="$BRANCH" -f label="bump-$COMPONENT" -f toolchain=15.2 -f runner=github-hosted
+          fi

@@ -4,6 +4,7 @@ import concurrent.futures
 import hashlib
 import json
 import lzma
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -48,7 +49,7 @@ with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
 source = root / 'modern-linux'
 if not source.exists():
     subprocess.run(['git', 'clone', '--no-hardlinks', '/baseline/modern-linux', str(source)], check=True)
-assert subprocess.check_output(['git', '-C', str(source), 'rev-parse', 'HEAD'], text=True).strip() == 'bf1d49f17fa9e15bc40be2615ef67cdf023f660a'
+assert subprocess.check_output(['git', '-C', str(source), 'rev-parse', 'HEAD'], text=True).strip() == lock['kernel']['adi_base_commit']
 progress = root / 'stable-progress.json'
 done = json.loads(progress.read_text()) if progress.exists() else []
 for n, entry in enumerate(patches, stable_first):
@@ -128,8 +129,15 @@ added = subprocess.check_output(['git', '-C', str(source), 'ls-files', '--others
 manifest = {name: hashlib.sha256((source / name).read_bytes()).hexdigest()
             if (source / name).is_file() else None for name in sorted(set(changed + added))}
 (root / 'prepared-files.json').write_text(json.dumps(manifest, indent=2) + '\n')
-for filename, key in (('prepared.diff', 'prepared_diff_sha256'),
-                      ('prepared-files.json', 'prepared_files_sha256')):
-    if hashlib.sha256((root / filename).read_bytes()).hexdigest() != lock['kernel'][key]:
-        raise SystemExit(f'Prepared source differs from the reviewed candidate: {filename}')
+prepared = {key: hashlib.sha256((root / filename).read_bytes()).hexdigest()
+            for filename, key in (('prepared.diff', 'prepared_diff_sha256'),
+                                  ('prepared-files.json', 'prepared_files_sha256'))}
+# Automated dependency bumps record the hashes for review instead of failing.
+if os.environ.get('E200_KERNEL_RECORD_HASHES') == '1':
+    (root / 'prepared-hashes.json').write_text(json.dumps(prepared, indent=2) + '\n')
+    print('KERNEL SOURCE PREPARED; hashes recorded for review', flush=True)
+    raise SystemExit(0)
+for key, digest in prepared.items():
+    if digest != lock['kernel'][key]:
+        raise SystemExit(f'Prepared source differs from the reviewed candidate: {key}')
 print('KERNEL SOURCE PREPARED; no build or hardware claim', flush=True)

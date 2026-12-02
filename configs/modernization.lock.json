@@ -20,6 +20,7 @@
     "note": "Upstream native libiio v1 API port; E200 hardware qualification pending"
   },
   "kernel": {
+    "adi_branch": "xlnx/release/v6.12.y-2026r1",
     "adi_base_commit": "bf1d49f17fa9e15bc40be2615ef67cdf023f660a",
     "stable_from": "6.12.77",
     "stable_target": "6.12.120",

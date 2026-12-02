@@ -5,7 +5,7 @@ root=${E200_BUILD_ROOT:-/work}
 source=$root/modern-linux
 output=$root/edge-kernel-output
 compiler=${E200_CROSS_COMPILE:-$root/vendor/plutosdr-fw/buildroot/output/host/bin/arm-linux-gnueabihf-}
-expected=bf1d49f17fa9e15bc40be2615ef67cdf023f660a
+expected=$(python3 -c 'import json; print(json.load(open("/project/configs/modernization.lock.json"))["kernel"]["adi_base_commit"])')
 [ "$(git -C "$source" rev-parse HEAD)" = "$expected" ] || {
     echo 'Unexpected kernel revision; refusing build' >&2
     exit 1
