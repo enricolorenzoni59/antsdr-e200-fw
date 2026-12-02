@@ -38,7 +38,7 @@ on:
         options:
           - '14.2'
           - '15.2'
-        default: '14.2'
+        default: '15.2'
 
 permissions:
   contents: read
@@ -55,7 +55,7 @@ jobs:
     timeout-minutes: 355
     env:
       MODE: ${{ inputs.mode || 'full' }}
-      E200_USERSPACE_TOOLCHAIN: ${{ inputs.toolchain || '14.2' }}
+      E200_USERSPACE_TOOLCHAIN: ${{ inputs.toolchain || '15.2' }}
       E200_DOCKER_SUDO: '0'
       PYTHONDONTWRITEBYTECODE: '1'
       # Prebuilt builder images from builder-images.yml; building them here

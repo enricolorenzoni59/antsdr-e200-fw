@@ -84,6 +84,9 @@ if [ ! -d "$source" ]; then
         cp /project/profiles/iq24-v1/src/e200-rx-layout.h "$source/iiod/"
         patch -d "$source" -p1 < /project/profiles/iq24-v1/patches/0010-legacy-dual-rx-layout.patch
     fi
+    # Fix for every feature set: a format refresh must not rebuild running
+    # legacy streams (issue #30).
+    patch -d "$source" -p1 < /project/profiles/iq24-v1/patches/0011-legacy-keep-buffer-on-unchanged-format.patch
     cp "$inputs" "$source/.e200-prepared-inputs"
 fi
 cp "$inputs" /perf/build-inputs.txt

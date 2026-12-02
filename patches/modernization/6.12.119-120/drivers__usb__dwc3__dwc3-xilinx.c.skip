@@ -1,0 +1,2 @@
+77c3663ea6ac0cf6eab1f45046fcc9d09c2e95bf962a499e733d1e2a92da55f5
+Upstream 6.12.120 powers the ZynqMP USB3 PHY off before phy_exit() on suspend and restores it on error. The ADI dwc3-xilinx.c differs around these callbacks, so the three-way merge conflicts. This ZynqMP DWC3 glue is not built for the E200 (the Zynq-7000 USB is ChipIdea), so retain the ADI file and review the PHY sequencing fix separately.

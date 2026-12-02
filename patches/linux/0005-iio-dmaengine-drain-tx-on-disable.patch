@@ -1,0 +1,120 @@
+From: E200 firmware contributors
+Subject: [PATCH] iio: buffer-dmaengine: transmit queued output blocks before abort
+
+Original source: ADI Linux bf1d49f17fa9e15bc40be2615ef67cdf023f660a
+Purpose: stop discarding the queued tail of every non-cyclic TX stream when
+the output buffer is disabled (issue #29).
+Hardware function affected: AXI DMAC TX to the AD9361 DDS core on buffer disable.
+Upstream status: local, not submitted.
+Reason local: iio_dmaengine_buffer_abort() calls dmaengine_terminate_sync()
+immediately, so short bursts (ADS-B, single-block sessions) never reach the
+air and longer streams lose their last blocks.
+Behavior: output buffers only. Waits up to tx_drain_timeout_ms (default 2000,
+0 restores the immediate abort) for the active list to empty. Cyclic blocks
+and pending signals keep the immediate abort. RX is unchanged.
+License: GPL-2.0-or-later, as in the modified file.
+
+diff --git a/drivers/iio/buffer/industrialio-buffer-dmaengine.c b/drivers/iio/buffer/industrialio-buffer-dmaengine.c
+index 68f2f8a..bdefcbf 100644
+--- a/drivers/iio/buffer/industrialio-buffer-dmaengine.c
++++ b/drivers/iio/buffer/industrialio-buffer-dmaengine.c
+@@ -11,6 +11,8 @@
+ #include <linux/spinlock.h>
+ #include <linux/err.h>
+ #include <linux/module.h>
++#include <linux/jiffies.h>
++#include <linux/wait.h>
+ 
+ #include <linux/iio/iio.h>
+ #include <linux/iio/sysfs.h>
+@@ -39,6 +41,16 @@ struct dmaengine_buffer {
+ 	size_t max_size;
+ };
+ 
++/*
++ * Disabling an output buffer used to terminate the DMA channel immediately,
++ * discarding every block that had been queued but not yet transmitted. Give
++ * non-cyclic output transfers a bounded time to complete first.
++ */
++static unsigned int tx_drain_timeout_ms = 2000;
++module_param(tx_drain_timeout_ms, uint, 0644);
++MODULE_PARM_DESC(tx_drain_timeout_ms,
++		 "Time allowed to transmit queued output blocks on disable, in ms (0: abort immediately)");
++
+ static struct dmaengine_buffer *iio_buffer_to_dmaengine_buffer(
+ 		struct iio_buffer *buffer)
+ {
+@@ -179,11 +191,73 @@ int iio_dmaengine_buffer_submit_block(struct iio_dma_buffer_queue *queue,
+ }
+ EXPORT_SYMBOL_NS_GPL(iio_dmaengine_buffer_submit_block, IIO_DMAENGINE_BUFFER);
+ 
++static bool iio_dmaengine_block_cyclic(struct iio_dma_buffer_block *block)
++{
++#ifdef CONFIG_IIO_DMA_BUF_MMAP_LEGACY
++	return block->block.flags & IIO_BUFFER_BLOCK_FLAG_CYCLIC;
++#else
++	return block->cyclic;
++#endif
++}
++
++static bool iio_dmaengine_buffer_has_cyclic(struct dmaengine_buffer *dmaengine_buffer)
++{
++	struct iio_dma_buffer_block *block;
++	bool cyclic = false;
++
++	spin_lock_irq(&dmaengine_buffer->queue.list_lock);
++	list_for_each_entry(block, &dmaengine_buffer->active, head) {
++		if (iio_dmaengine_block_cyclic(block)) {
++			cyclic = true;
++			break;
++		}
++	}
++	spin_unlock_irq(&dmaengine_buffer->queue.list_lock);
++
++	return cyclic;
++}
++
++static bool iio_dmaengine_buffer_idle(struct dmaengine_buffer *dmaengine_buffer)
++{
++	bool idle;
++
++	spin_lock_irq(&dmaengine_buffer->queue.list_lock);
++	idle = list_empty(&dmaengine_buffer->active);
++	spin_unlock_irq(&dmaengine_buffer->queue.list_lock);
++
++	return idle;
++}
++
++/*
++ * Wait for queued output blocks to be transmitted. Completed blocks wake the
++ * buffer poll queue. Cyclic transfers never complete, and a pending signal
++ * ends the wait, so both keep the immediate abort.
++ */
++static void iio_dmaengine_buffer_drain(struct dmaengine_buffer *dmaengine_buffer)
++{
++	struct iio_dma_buffer_queue *queue = &dmaengine_buffer->queue;
++	unsigned int timeout_ms = READ_ONCE(tx_drain_timeout_ms);
++
++	if (queue->buffer.direction != IIO_BUFFER_DIRECTION_OUT || !timeout_ms)
++		return;
++
++	if (iio_dmaengine_buffer_has_cyclic(dmaengine_buffer))
++		return;
++
++	if (!wait_event_interruptible_timeout(queue->buffer.pollq,
++			iio_dmaengine_buffer_idle(dmaengine_buffer),
++			msecs_to_jiffies(timeout_ms)))
++		dev_warn_ratelimited(queue->dev,
++				     "output blocks still queued after %u ms, aborting\n",
++				     timeout_ms);
++}
++
+ void iio_dmaengine_buffer_abort(struct iio_dma_buffer_queue *queue)
+ {
+ 	struct dmaengine_buffer *dmaengine_buffer =
+ 		iio_buffer_to_dmaengine_buffer(&queue->buffer);
+ 
++	iio_dmaengine_buffer_drain(dmaengine_buffer);
+ 	dmaengine_terminate_sync(dmaengine_buffer->chan);
+ 	iio_dma_buffer_block_list_abort(queue, &dmaengine_buffer->active);
+ }

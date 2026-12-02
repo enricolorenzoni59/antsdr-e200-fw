@@ -4,17 +4,17 @@
   "target_version": "0.1.0-rc1",
   "status": "developer-preview",
   "runtime_layout": "native-libiio-1",
-  "hardware_qualification": "single RX 24 MS/s, local tests, client recovery and warm boot verified; physical cold boot pending; new-SSH RX overflow remains",
+  "hardware_qualification": "Linux 6.12.120 image: hardware qualification pending. Previous Linux 6.12.111 image: single RX 24 MS/s, local tests, client recovery and warm boot verified; physical cold boot pending; new-SSH RX overflow remains",
   "kernel": {
-    "version": "6.12.111",
+    "version": "6.12.120",
     "compiler": "GCC 15",
     "source_lock": "modernization.lock.json",
     "patch_series": "patches/linux/series",
     "rx_patch": "patches/experimental/0001-iio-page-backed-rx.patch"
   },
   "userspace": {
-    "buildroot": "2026.08",
-    "compiler": "Arm GNU 14.2.rel1",
+    "buildroot": "2026.08.2",
+    "compiler": "Arm GNU 15.2.rel1",
     "profile": "iq24-bash",
     "source_lock": "modernization.lock.json"
   },

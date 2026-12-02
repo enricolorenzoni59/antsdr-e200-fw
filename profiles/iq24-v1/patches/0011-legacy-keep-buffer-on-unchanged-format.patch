@@ -1,0 +1,55 @@
+Keep legacy buffers when a format refresh finds no change (issue #30).
+
+Every libiio 1.0 client sends IIOD_OP_REFRESH_FORMAT for each scan element
+when it creates its context. The handler unconditionally invalidated the
+legacy (v0) device entry, so the R/W thread disabled and recreated the
+buffer of any running legacy stream: queued TX blocks were aborted (RF gaps,
+DDS underflow) and an in-flight WRITEBUF could be answered before its data
+was read, desynchronising the protocol (EINVAL on later pushes). Invalidate
+only when the sample layout actually changed.
+
+--- a/iiod/responder.c
++++ b/iiod/responder.c
+@@ -306,9 +306,21 @@ out_send_response:
+ 	iiod_io_send_response_code(io, ret);
+ }
+ 
++/* True when the sample layout differs; scale and offset do not affect it. */
++static bool data_format_layout_changed(const struct iio_data_format *a,
++		const struct iio_data_format *b)
++{
++	return a->length != b->length || a->bits != b->bits ||
++		a->shift != b->shift || a->repeat != b->repeat ||
++		a->is_signed != b->is_signed || a->is_be != b->is_be ||
++		a->is_float != b->is_float ||
++		a->is_fully_defined != b->is_fully_defined;
++}
++
+ static void handle_refresh_format(struct parser_pdata *pdata, const struct iiod_command *cmd,
+ 		struct iiod_command_data *cmd_data)
+ {
++	struct iio_data_format before;
+ 	struct iiod_io *io = iiod_command_get_default_io(cmd_data);
+ 	const struct iio_device *dev;
+ 	struct iio_channel *chn;
+@@ -329,11 +341,19 @@ static void handle_refresh_format(struct parser_pdata *pdata, const struct iiod_
+ 		goto out_send_error;
+ 	}
+ 
++	before = *iio_channel_get_data_format(chn);
++
+ 	ret = iio_channel_refresh_format(chn);
+ 	if (ret < 0)
+ 		goto out_send_error;
+ 
+-	if (WITH_IIOD_V0_COMPAT)
++	/*
++	 * Every libiio 1.0 client refreshes all scan formats when it creates
++	 * its context. Rebuilding the legacy buffer for an unchanged format
++	 * aborts the queued blocks of running legacy streams.
++	 */
++	if (WITH_IIOD_V0_COMPAT &&
++	    data_format_layout_changed(&before, iio_channel_get_data_format(chn)))
+ 		invalidate_sample_size_cache(dev);
+ 
+ 	const struct iio_data_format *fmt = iio_channel_get_data_format(chn);

@@ -1,0 +1,2 @@
+5a9e1651c2e457f3bb5d9efbd9e4cb680bade6a12f570c9fa8c8e569c30dc800
+Same DWC3 request-cancellation rework as core.h in 6.12.120. The ADI gadget.c was retained for 6.12.112 and 6.12.113 and conflicts again. DWC3 is not built for the E200, so retain the ADI file and review the DWC3 rework separately.
