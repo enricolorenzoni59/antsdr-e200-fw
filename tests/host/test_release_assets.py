@@ -99,6 +99,7 @@ def test_upload_is_always_draft_and_exact_commit(inputs, monkeypatch, remote_err
     work, out, _ = inputs
     bundle.prepare(work, out, TAG, COMMIT)
     monkeypatch.setattr(draft, 'optional', lambda endpoint: None)
+    monkeypatch.setattr(draft, 'sleep', lambda seconds: None)
     calls = []
     def gh(*args):
         calls.append(args)
@@ -175,3 +176,82 @@ def test_workflow_cli_refuses_a_feature_branch_before_network():
                             env=env, capture_output=True, text=True)
     assert result.returncode != 0
     assert 'Run this workflow from the default branch' in result.stderr
+
+
+def remote_release(out, **changes):
+    release = {'tag_name': TAG, 'draft': True, 'prerelease': True, 'target_commitish': COMMIT,
+               'html_url': 'draft URL', 'assets': [dict(name=p.name, size=p.stat().st_size,
+               digest='sha256:' + bundle.digest(p)) for p in out.iterdir()]}
+    release.update(changes)
+    return release
+
+
+def test_upload_waits_for_a_lagging_release_list(inputs, monkeypatch, capsys):
+    work, out, _ = inputs
+    bundle.prepare(work, out, TAG, COMMIT)
+    monkeypatch.setattr(draft, 'optional', lambda endpoint: None)
+    slept = []
+    monkeypatch.setattr(draft, 'sleep', slept.append)
+    lists = []
+    def gh(*args):
+        if args[0] == 'release':
+            return 'draft URL'
+        lists.append(args)
+        # Preflight, then two stale listings after create, then the draft.
+        if len(lists) <= 3:
+            return '[[]]'
+        return json.dumps([[remote_release(out)]])
+    monkeypatch.setattr(draft, 'gh', gh)
+    draft.upload('owner/repo', TAG, COMMIT, out)
+    assert slept == list(draft.VERIFY_DELAYS[:2])
+    assert 'no release with this tag is listed yet' in capsys.readouterr().out
+
+
+def test_upload_failure_names_the_failed_condition(inputs, monkeypatch):
+    work, out, _ = inputs
+    bundle.prepare(work, out, TAG, COMMIT)
+    monkeypatch.setattr(draft, 'optional', lambda endpoint: None)
+    monkeypatch.setattr(draft, 'sleep', lambda seconds: None)
+    created = []
+    def gh(*args):
+        if args[0] == 'release':
+            created.append(args)
+            return 'draft URL'
+        if not created:
+            return '[[]]'
+        return json.dumps([[remote_release(out, target_commitish='main')]])
+    monkeypatch.setattr(draft, 'gh', gh)
+    with pytest.raises(RuntimeError, match='target is main, expected ' + COMMIT):
+        draft.upload('owner/repo', TAG, COMMIT, out)
+
+
+@pytest.mark.parametrize('remote_error', [None, 'digest', 'published', 'manifest'])
+def test_verify_only_checks_an_existing_draft_without_writes(inputs, monkeypatch, remote_error):
+    work, out, _ = inputs
+    bundle.prepare(work, out, TAG, COMMIT)
+    monkeypatch.setattr(draft, 'sleep', lambda seconds: None)
+    calls = []
+    def gh(*args):
+        calls.append(args)
+        if args[:2] == ('release', 'download'):
+            folder = Path(args[args.index('--dir') + 1])
+            for name in ('SHA256SUMS', 'release-manifest.json'):
+                (folder / name).write_bytes((out / name).read_bytes())
+            if remote_error == 'manifest':
+                (folder / 'release-manifest.json').write_text('{}')
+            return ''
+        assert args[0] == 'api', 'Must not write'
+        release = remote_release(out)
+        if remote_error == 'digest':
+            release['assets'][0]['digest'] = 'sha256:' + '0' * 64
+        if remote_error == 'published':
+            release['draft'] = False
+        return json.dumps([[release]])
+    monkeypatch.setattr(draft, 'gh', gh)
+    if remote_error:
+        with pytest.raises((RuntimeError, ValueError)):
+            draft.verify('owner/repo', TAG, COMMIT)
+    else:
+        assert draft.verify('owner/repo', TAG, COMMIT)['draft']
+    assert not any(c[:2] in {('release', 'create'), ('release', 'upload'), ('release', 'edit')}
+                   for c in calls)

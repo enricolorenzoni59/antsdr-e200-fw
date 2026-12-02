@@ -50,9 +50,32 @@ a larger source bundle requires a separate splitting change, not omission of sou
 Before upload, the complete asset set and checksums are checked again. The upload
 always requests a draft/prerelease at the exact commit, then checks draft state,
 asset names/sizes and server-provided digests when available. API errors other
-than an expected missing tag/release stop the operation. A failed upload can
+than an expected missing tag/release stop the operation. GitHub can list a new
+draft a little after it is created, so the post-upload check polls for about a
+minute (2, 4, 8, 15 and 30 s apart). If it still fails, the error names each
+condition that does not match. A failed upload can
 leave an incomplete private draft: inspect it and retry with a fresh tag; the
 workflow does not overwrite or delete existing releases.
+
+## Re-verify an existing draft
+
+To check a draft again without rebuilding or changing it, for example after a
+failed post-upload check, run:
+
+```sh
+python3 scripts/package/release-draft.py --repo OWNER/REPO --tag TAG \
+    --commit FULL_SHA --verify-only
+```
+
+It downloads only `SHA256SUMS` and `release-manifest.json`. It checks:
+
+- the manifest identity;
+- that the release is a draft and a prerelease, targeting the expected commit;
+- the exact asset set;
+- every asset digest that GitHub records, against `SHA256SUMS`.
+
+It prints the draft URL and the image SHA256. It does not need the Actions
+environment.
 
 ## Before publication
 
