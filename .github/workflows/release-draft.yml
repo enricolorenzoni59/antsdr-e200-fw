@@ -6,19 +6,31 @@ on:
         description: New preview tag (for example v0.1.0-rc1); creates a draft only
         required: true
         type: string
+      runner:
+        description: github-hosted pulls the builder images from GHCR; self-hosted uses the e200-build runner
+        type: choice
+        options:
+          - github-hosted
+          - self-hosted
+        default: github-hosted
 permissions:
   contents: read
+# Only the single self-hosted builder needs serializing; hosted runs are independent.
 concurrency:
-  group: e200-full-build-${{ github.repository }}
+  group: ${{ inputs.runner == 'self-hosted' && format('e200-full-build-{0}', github.repository) || format('e200-release-{0}', github.run_id) }}
   cancel-in-progress: false
 jobs:
   draft:
-    runs-on: [self-hosted, linux, x64, e200-build]
+    runs-on: ${{ inputs.runner == 'self-hosted' && fromJSON('["self-hosted","linux","x64","e200-build"]') || 'ubuntu-24.04' }}
     permissions:
       contents: write
-    timeout-minutes: 360
+      packages: read
+    # GitHub-hosted jobs stop at 6 h; a hosted candidate build takes about 67 minutes.
+    timeout-minutes: ${{ inputs.runner == 'self-hosted' && 360 || 300 }}
     env:
-      E200_JOBS: '2'
+      E200_JOBS: ${{ inputs.runner == 'self-hosted' && '2' || '4' }}
+      # Hosted runners pull the builder images published by builder-images.yml.
+      E200_BUILDER_REGISTRY: ${{ inputs.runner != 'self-hosted' && format('ghcr.io/{0}', github.repository_owner) || '' }}
       E200_USERSPACE_TOOLCHAIN: '15.2'
       PYTHONDONTWRITEBYTECODE: '1'
       RELEASE_TAG: ${{ inputs.tag }}
@@ -29,6 +41,18 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Prepare the GitHub-hosted runner
+        if: inputs.runner != 'self-hosted'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/powershell \
+            /usr/local/share/chromium /usr/lib/jvm /usr/local/julia* /opt/microsoft
+          docker system prune -af >/dev/null
+          printf '%s\n' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          df -h /
       - name: Select fresh build and asset directories
         run: |
           echo "E200_RELEASE_WORK=$RUNNER_TEMP/e200-release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"

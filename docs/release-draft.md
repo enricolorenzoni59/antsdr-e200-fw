@@ -17,8 +17,12 @@ administration outside this PR; a job stays queued if no matching runner exists.
 Both manual build workflows share a concurrency group to avoid replacing their
 shared Docker image tags during another build.
 
-Select the default branch in Actions, choose **Run workflow**, and enter a new
-preview tag such as `v0.1.0-rc1`. The immutable `GITHUB_SHA` of that dispatch is
+The `runner` input defaults to `github-hosted`: an `ubuntu-24.04` runner that
+pulls the builder images published by `builder-images.yml` from GHCR, like the
+candidate build. Choose `self-hosted` to use the `e200-build` runner above.
+
+Select the default branch in Actions, choose **Run workflow**, choose the runner
+and enter a new preview tag such as `v0.1.0-rc1`. The immutable `GITHUB_SHA` of that dispatch is
 checked out explicitly and recorded in the source inventory and release manifest.
 Existing tags/releases are refused, including existing drafts; choose a new tag
 for a retry. Build and asset paths include the run ID and attempt and must be fresh.
