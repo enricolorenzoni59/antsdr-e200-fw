@@ -10,6 +10,8 @@ Reason local: E200 hardware port; validation is still experimental.
 License: original source notices retained.
 Follow-up: I2C EEPROM from MicroPhase d8ec9dfac020f62a0e9d7bad8ae7e7fa4a6d7542;
 correct the inherited EEPROM_AT24 spelling so the driver is actually enabled.
+Follow-up: mark both EEE modes broken on the RTL8211F (issue #42): the GEM has
+no LPI support, and frames sent after idle were lost on the boot-time link.
 
 diff --git a/arch/arm/boot/dts/xilinx/Makefile b/arch/arm/boot/dts/xilinx/Makefile
 index 9233e539b..1fcc9ea3f 100644
@@ -68,7 +70,7 @@ new file mode 100644
 index 000000000..c601c7f4d
 --- /dev/null
 +++ b/arch/arm/boot/dts/xilinx/zynq-e200.dtsi
-@@ -0,0 +1,457 @@
+@@ -0,0 +1,460 @@
 +/*
 + * ZYNQ Pluto SDR (Z7020/AD936x)
 + *
@@ -163,6 +165,9 @@ index 000000000..c601c7f4d
 +		compatible = "ethernet-phy-id011c.c916";
 +		device_type = "ethernet-phy";
 +		reg = <0x1>;
++		/* The GEM has no LPI support: keep EEE off on this link. */
++		eee-broken-100tx;
++		eee-broken-1000t;
 +	};
 +
 +	gmii_to_rgmii_0: gmiitorgmii@8 {
