@@ -4,7 +4,7 @@
   "target_version": "0.1.0-rc1",
   "status": "developer-preview",
   "runtime_layout": "native-libiio-1",
-  "hardware_qualification": "Linux 6.12.120 image: hardware qualification pending. Previous Linux 6.12.111 image: single RX 24 MS/s, local tests, client recovery and warm boot verified; physical cold boot pending; new-SSH RX overflow remains",
+  "hardware_qualification": "Linux 6.12.120 / libiio 1.1.0 image 2a380640: SD readback, warm boot, self-test, native RX 24 MS/s (120 s), native and legacy TX streams and TX drain verified (docs/validation-2026-12-02.md); physical cold boot and 10-minute runs pending; new-SSH RX overflow not re-tested",
   "kernel": {
     "version": "6.12.120",
     "compiler": "GCC 15",
