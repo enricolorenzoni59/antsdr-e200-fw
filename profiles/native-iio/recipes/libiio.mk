@@ -13,7 +13,9 @@ LIBIIO_DEPENDENCIES = libxml2 zstd host-flex host-bison
 
 # BR2_PACKAGE_LIBIIO_TESTS historically selected the CLI tools. In v1 these
 # live under WITH_UTILS; WITH_TESTS now means upstream unit tests.
+# The archive has no git metadata; report the pinned commit, not v1.1.0.
 LIBIIO_CONF_OPTS = \
+	-DLIBIIO_VERSION_GIT=$(shell echo $(LIBIIO_VERSION) | cut -c1-8) \
 	-DWITH_LOCAL_BACKEND=ON -DWITH_NETWORK_BACKEND=ON -DWITH_XML_BACKEND=ON \
 	-DWITH_LOCAL_CONFIG=ON -DWITH_LOCAL_DMABUF_API=ON -DWITH_LOCAL_MMAP_API=ON \
 	-DWITH_USB_BACKEND=OFF -DWITH_SERIAL_BACKEND=OFF \

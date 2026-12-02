@@ -97,6 +97,7 @@ cmake -S "$source" -B "$output" \
     -DCMAKE_TOOLCHAIN_FILE="$host/share/buildroot/toolchainfile.cmake" \
     "-DCMAKE_EXE_LINKER_FLAGS=-Wl,-rpath-link,$stage/usr/lib" \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+    "-DLIBIIO_VERSION_GIT=$(printf %.8s "$pin")" \
     -DWITH_LOCAL_BACKEND=ON -DWITH_NETWORK_BACKEND=ON \
     -DWITH_USB_BACKEND=OFF -DWITH_SERIAL_BACKEND=OFF \
     -DWITH_ZSTD=ON "-DLIBZSTD_LIBRARIES=$stage/usr/lib/libzstd.so" \
