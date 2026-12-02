@@ -21,7 +21,9 @@ def main():
     original = (boot / 'dts/xilinx/zynq-e200.dtb').read_bytes()
     baseline = json.loads((ROOT / 'configs/board.lock.json').read_text())
     if ram.sha(original) != baseline['dtb_sha256']:
-        raise ValueError('Hardware description changed; review required')
+        raise ValueError('Hardware description changed; review required: '
+                         f'built zynq-e200.dtb sha256 {ram.sha(original)}, '
+                         f"configs/board.lock.json records {baseline['dtb_sha256']}")
     fpga = ram.checked_file(a.fpga, 'c73eb2787b0afbe8af1081be4cd4ff6d676789e91dd8f3fdd83158f58f86d423')
     data = {'uImage': (boot / 'uImage').read_bytes(),
             'rootfs.cpio.uboot': (a.rootfs / 'rootfs.cpio.uboot').read_bytes(),
