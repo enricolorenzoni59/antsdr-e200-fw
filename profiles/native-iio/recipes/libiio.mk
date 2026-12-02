@@ -2,8 +2,10 @@
 # Native libiio for the E200 single-RX profile (no v0 ABI shim).
 ################################################################################
 
-LIBIIO_VERSION = 1.0.0
-LIBIIO_SITE = $(call github,analogdevicesinc,libiio,v$(LIBIIO_VERSION))
+# Upstream main after v1.0.0 (CMake version 1.1.0); keep in step with
+# configs/modernization.lock.json.
+LIBIIO_VERSION = e6064c815710edce1f0870c401f96de2d12f9840
+LIBIIO_SITE = $(call github,analogdevicesinc,libiio,$(LIBIIO_VERSION))
 LIBIIO_INSTALL_STAGING = YES
 LIBIIO_LICENSE = LGPL-2.1+
 LIBIIO_LICENSE_FILES = COPYING.txt

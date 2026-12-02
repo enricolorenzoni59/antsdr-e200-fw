@@ -189,6 +189,8 @@ def collect():
 
     current_libiio = modernization["libiio"]["tag"]
     libiio_latest = latest_release("analogdevicesinc/libiio") or current_libiio
+    libiio_commit = modernization["libiio"]["commit"]
+    libiio_head = main_commit("analogdevicesinc/libiio")
 
     ad9361 = modernization["libad9361"]["commit"]
     ad9361_head = main_commit("analogdevicesinc/libad9361-iio")
@@ -210,8 +212,12 @@ def collect():
         row("Userspace toolchain", current_toolchain, latest_toolchain,
             "Buildroot supports the newer Arm GNU toolchain; select it with "
             "E200_USERSPACE_TOOLCHAIN=15.2 and run the full runtime tests."),
-        row("libiio", current_libiio, libiio_latest,
-            "Native v1 runtime; keep the release tag pinned."),
+        row("libiio release", current_libiio, libiio_latest,
+            "Latest release contained in the pinned commit."),
+        row("libiio main", libiio_commit[:12], libiio_head["sha"][:12],
+            "Native v1 runtime pinned to upstream main; review new commits "
+            "against the iiod patch series before moving.",
+            changed=libiio_commit != libiio_head["sha"]),
         row("libad9361-iio", ad9361[:12], ad9361_head["sha"][:12],
             "Pinned to upstream main; review new commits before moving.",
             changed=ad9361 != ad9361_head["sha"]),

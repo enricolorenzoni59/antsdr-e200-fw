@@ -35,7 +35,7 @@ def install(buildroot, external):
     for target, package in targets:
         for suffix in ('.mk', '.hash'):
             shutil.copy2(recipes / (package + suffix), target / (package + suffix))
-    # Upstream fixes backported to the pinned libiio release; Buildroot
+    # Upstream fixes backported to the pinned libiio commit, if any; Buildroot
     # applies package/libiio/*.patch in name order.
     for patch in sorted(recipes.glob('*.patch')):
         shutil.copy2(patch, buildroot / 'package/libiio' / patch.name)

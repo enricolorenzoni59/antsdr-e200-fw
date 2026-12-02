@@ -18,8 +18,8 @@ LINK = stat.S_IFLNK | 0o777
 
 def members():
     result = {name: (REG, b'\x7fELFconsumer') for name in native.CONSUMERS}
-    result['usr/lib/libiio.so.1.0.0'] = REG, b'\x7fELFlibrary'
-    result['usr/lib/libiio.so.1'] = LINK, b'libiio.so.1.0.0'
+    result['usr/lib/libiio.so.1.1.0'] = REG, b'\x7fELFlibrary'
+    result['usr/lib/libiio.so.1'] = LINK, b'libiio.so.1.1.0'
     return result
 
 
@@ -45,7 +45,7 @@ def test_legacy_artifacts_are_rejected(fake_elf, name):
 
 def test_missing_native_library_is_rejected(fake_elf):
     files = members()
-    del files['usr/lib/libiio.so.1.0.0']
+    del files['usr/lib/libiio.so.1.1.0']
     with pytest.raises(ValueError, match='Missing file'):
         native.verify(files)
 
@@ -93,7 +93,7 @@ def test_real_elf_native_and_hidden_legacy_dependency(tmp_path):
     payload = consumer(1)
     for name in native.CONSUMERS:
         files[name] = REG, payload
-    files['usr/lib/libiio.so.1.0.0'] = REG, (tmp_path / 'libiio.so.1').read_bytes()
+    files['usr/lib/libiio.so.1.1.0'] = REG, (tmp_path / 'libiio.so.1').read_bytes()
     assert native.verify(files)['libiio_abi'] == 1
     files['usr/bin/unexpected-consumer'] = REG, consumer(0)
     with pytest.raises(ValueError, match='ELF still needs libiio v0'):

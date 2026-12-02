@@ -19,7 +19,7 @@
     "source_lock": "modernization.lock.json"
   },
   "iiod": {
-    "version": "1.0.0",
+    "version": "1.1.0",
     "patches": "profiles/iq24-v1/patches",
     "runtime": "profiles/iq24-consolidated/iiod.default",
     "original_026_retained": false,

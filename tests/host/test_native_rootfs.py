@@ -22,8 +22,8 @@ LINK = stat.S_IFLNK | 0o777
 def prepare(tmp_path, monkeypatch, legacy=False):
     files = {name: (REG, b'\x7fELFconsumer') for name in overlay.native_iio.CONSUMERS}
     files.update({
-        'usr/lib/libiio.so.1.0.0': (REG, b'\x7fELFlibrary'),
-        'usr/lib/libiio.so.1': (LINK, b'libiio.so.1.0.0'),
+        'usr/lib/libiio.so.1.1.0': (REG, b'\x7fELFlibrary'),
+        'usr/lib/libiio.so.1': (LINK, b'libiio.so.1.1.0'),
         'usr/lib/libzstd.so.1.5.7': (REG, b'zstd'),
         'etc/default/iiod': (REG, b'old defaults'),
         'etc/keep': (REG, b'unchanged'),
@@ -44,7 +44,7 @@ def prepare(tmp_path, monkeypatch, legacy=False):
     fields[1] = zlib.crc32(header)
     (bash / 'rootfs.cpio.uboot').write_bytes(struct.pack('>7I4B32s', *fields) + compressed)
     for name, payload in [('usr/sbin/iiod', b'\x7fELFconsumer'),
-                          ('usr/lib/libiio.so.1.0.0', b'\x7fELFlibrary'),
+                          ('usr/lib/libiio.so.1.1.0', b'\x7fELFlibrary'),
                           ('usr/lib/libzstd.so.1.5.7', b'new zstd')]:
         target = stage / name
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -66,7 +66,7 @@ def test_native_overlay_preserves_unrelated_members_and_valid_uimage(tmp_path, m
     result = overlay.entries((output / 'rootfs.cpio').read_bytes())
     assert result['etc/keep'][3] == overlay.entries(original)['etc/keep'][3]
     assert result['usr/lib/libzstd.so.1.5.7'][2] == b'new zstd'
-    assert result['usr/lib/libiio.so.1'][2] == b'libiio.so.1.0.0'
+    assert result['usr/lib/libiio.so.1'][2] == b'libiio.so.1.1.0'
     assert not any('0.26' in name or name.startswith('opt/') for name in result)
     image = (output / 'rootfs.cpio.uboot').read_bytes()
     fields = list(struct.unpack('>7I4B32s', image[:64]))

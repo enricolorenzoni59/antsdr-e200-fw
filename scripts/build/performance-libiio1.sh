@@ -8,7 +8,7 @@ output=/perf/libiio1-build
 stage=/perf/libiio1-stage
 upstream=/previous/libiio-1.0
 host=/baseline/edge-userspace-output/host
-pin=9a929664fd3effa500430626803ac59ecf2f4ed3
+pin=e6064c815710edce1f0870c401f96de2d12f9840
 [ "$(git -C "$upstream" rev-parse HEAD)" = "$pin" ]
 zc=${E200_BUILD_ZEROCOPY:-0}
 async=${E200_BUILD_ASYNC:-0}
@@ -109,4 +109,4 @@ cmake -S "$source" -B "$output" \
 cmake --build "$output" -j "${E200_JOBS:-2}"
 DESTDIR="$stage" cmake --install "$output"
 tar -cf /perf/libiio1-candidate.tar -C "$stage" .
-sha256sum "$stage/usr/sbin/iiod" "$stage/usr/lib/libiio.so.1.0.0"
+sha256sum "$stage/usr/sbin/iiod" "$stage/usr/lib/libiio.so.1.1.0"

@@ -9,7 +9,10 @@
   "libiio": {
     "repo": "https://github.com/analogdevicesinc/libiio.git",
     "tag": "v1.0.0",
-    "commit": "9a929664fd3effa500430626803ac59ecf2f4ed3"
+    "ref": "main",
+    "commit": "e6064c815710edce1f0870c401f96de2d12f9840",
+    "version": "1.1.0",
+    "note": "Upstream main after v1.0.0; tag is the latest release it contains"
   },
   "libad9361": {
     "repo": "https://github.com/analogdevicesinc/libad9361-iio.git",
