@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Check a new release identity, or upload verified assets to an unpublished draft."""
+"""Check a new release identity, upload verified assets to an unpublished draft,
+or re-verify an existing draft without changing it."""
 import argparse
 import importlib.util
 import json
@@ -7,6 +8,8 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('assets', ROOT / 'scripts/package/release-assets.py')
@@ -15,6 +18,9 @@ spec.loader.exec_module(assets)
 NAMES = {'e200-sd.img.xz', 'e200-sd.img.xz.sha256', 'source-materials.tar.gz',
          'build-manifest.json', 'sd-manifest.json', 'release-manifest.json',
          'QUICKSTART.md', 'RELEASE.md', 'SHA256SUMS'}
+# The release list can lag behind a just-created draft; poll before failing.
+VERIFY_DELAYS = (2, 4, 8, 15, 30)
+sleep = time.sleep
 
 
 def gh(*args):
@@ -48,20 +54,95 @@ def check(repo, tag, commit):
         raise ValueError('Tag or release already exists; choose a new tag')
 
 
-def upload(repo, tag, commit, folder):
-    check(repo, tag, commit)
-    if set(p.name for p in folder.iterdir()) != NAMES:
-        raise ValueError('Unexpected or missing release assets')
-    if any(p.is_symlink() or not p.is_file() for p in folder.iterdir()):
-        raise ValueError('Release assets must be regular files')
+def read_checksums(path):
     checksums = {}
-    for line in (folder / 'SHA256SUMS').read_text().splitlines():
+    for line in path.read_text().splitlines():
         value, name = line.split('  ', 1)
         if name in checksums or name not in NAMES - {'SHA256SUMS'}:
             raise ValueError('Invalid checksum inventory')
         checksums[name] = value
     if set(checksums) != NAMES - {'SHA256SUMS'}:
         raise ValueError('Incomplete checksum inventory')
+    return checksums
+
+
+def draft_problems(release, tag, commit, sizes, checksums):
+    """List every way the remote release differs from the expected draft."""
+    if not release:
+        return ['no release with this tag is listed yet']
+    problems = []
+    if not release['draft']:
+        problems.append('release is published, expected a draft')
+    if not release['prerelease']:
+        problems.append('release is not marked as a prerelease')
+    if release['target_commitish'] != commit:
+        problems.append(f"target is {release['target_commitish']}, expected {commit}")
+    remote = {a['name']: a for a in release['assets']}
+    if set(remote) != NAMES:
+        missing = sorted(NAMES - set(remote))
+        extra = sorted(set(remote) - NAMES)
+        problems.append(f'assets differ: missing {missing}, unexpected {extra}')
+    for name in sorted(NAMES & set(remote)):
+        item = remote[name]
+        if name in sizes and item['size'] != sizes[name]:
+            problems.append(f'uploaded size mismatch: {name}')
+        if item.get('state', 'uploaded') != 'uploaded':
+            problems.append(f"asset not fully uploaded: {name} ({item['state']})")
+        if name in checksums and item.get('digest') and item['digest'] != 'sha256:' + checksums[name]:
+            problems.append(f'uploaded digest mismatch: {name}')
+    return problems
+
+
+def wait_for_draft(repo, tag, commit, sizes, checksums):
+    """Return the draft once it matches; retry while the API catches up."""
+    for delay in (*VERIFY_DELAYS, None):
+        release = release_for_tag(repo, tag)
+        problems = draft_problems(release, tag, commit, sizes, checksums)
+        if not problems:
+            return release
+        if delay is None:
+            raise RuntimeError('Unexpected release state; inspect the release before taking '
+                               'further action: ' + '; '.join(problems))
+        print(f'Draft not as expected yet ({"; ".join(problems)}); rechecking in {delay} s')
+        sleep(delay)
+
+
+def verify(repo, tag, commit):
+    """Re-verify an existing draft from its own checksums, without changing it.
+
+    Only SHA256SUMS and release-manifest.json are downloaded; the other assets
+    are compared with the digests GitHub records for them.
+    """
+    assets.validate_identity(tag, commit)
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo):
+        raise ValueError('Expected owner/repository')
+    with tempfile.TemporaryDirectory() as folder:
+        folder = Path(folder)
+        gh('release', 'download', tag, '--repo', repo, '--dir', str(folder),
+           '--pattern', 'SHA256SUMS', '--pattern', 'release-manifest.json')
+        checksums = read_checksums(folder / 'SHA256SUMS')
+        manifest_digest = assets.digest(folder / 'release-manifest.json')
+        manifest = json.loads((folder / 'release-manifest.json').read_text())
+    if manifest_digest != checksums['release-manifest.json']:
+        raise ValueError('release-manifest.json does not match SHA256SUMS')
+    if manifest['source_commit'] != commit or manifest['tag'] != tag:
+        raise ValueError('Draft manifest and requested identity differ')
+    release = wait_for_draft(repo, tag, commit, {}, checksums)
+    unchecked = sorted(a['name'] for a in release['assets']
+                       if a['name'] != 'SHA256SUMS' and not a.get('digest'))
+    if unchecked:
+        raise RuntimeError('GitHub reports no digest for: ' + ', '.join(unchecked))
+    print(f"{release['html_url']}\nimage sha256 {manifest['image']['sha256']}")
+    return release
+
+
+def upload(repo, tag, commit, folder):
+    check(repo, tag, commit)
+    if set(p.name for p in folder.iterdir()) != NAMES:
+        raise ValueError('Unexpected or missing release assets')
+    if any(p.is_symlink() or not p.is_file() for p in folder.iterdir()):
+        raise ValueError('Release assets must be regular files')
+    checksums = read_checksums(folder / 'SHA256SUMS')
     for name in NAMES:
         path = folder / name
         if path.is_symlink() or not path.is_file() or path.stat().st_size > assets.MAX_ASSET_BYTES:
@@ -74,18 +155,9 @@ def upload(repo, tag, commit, folder):
     gh('release', 'create', tag, '--repo', repo, '--target', commit,
        '--draft', '--prerelease', '--latest=false', '--title', f'E200 {tag} — review required',
        '--notes-file', str(folder / 'RELEASE.md'), *[str(folder / name) for name in sorted(NAMES)])
-    release = release_for_tag(repo, tag)
-    if not release or not release['draft'] or not release['prerelease'] or release['target_commitish'] != commit:
-        raise RuntimeError('Unexpected release state; inspect the release before taking further action')
-    remote = {a['name']: a for a in release['assets']}
-    if set(remote) != NAMES:
-        raise RuntimeError('Draft has missing or unexpected assets')
-    for name, item in remote.items():
-        path = folder / name
-        if item['size'] != path.stat().st_size:
-            raise RuntimeError('Uploaded size mismatch: ' + name)
-        if item.get('digest') and item['digest'] != 'sha256:' + assets.digest(path):
-            raise RuntimeError('Uploaded digest mismatch: ' + name)
+    sizes = {name: (folder / name).stat().st_size for name in NAMES}
+    local = dict(checksums, SHA256SUMS=assets.digest(folder / 'SHA256SUMS'))
+    release = wait_for_draft(repo, tag, commit, sizes, local)
     print(release['html_url'])
 
 
@@ -95,7 +167,14 @@ if __name__ == '__main__':
     parser.add_argument('--tag', required=True)
     parser.add_argument('--commit', required=True)
     parser.add_argument('--assets', type=Path, help='Omit for a read-only preflight check')
+    parser.add_argument('--verify-only', action='store_true',
+                        help='Re-verify an existing draft against its own checksums; changes nothing')
     args = parser.parse_args()
+    if args.verify_only:
+        if args.assets:
+            parser.error('--verify-only does not take --assets')
+        verify(args.repo, args.tag, args.commit)
+        raise SystemExit(0)
     branch = os.environ['GITHUB_DEFAULT_BRANCH']
     if os.environ['GITHUB_REF'] != 'refs/heads/' + branch or os.environ['GITHUB_SHA'] != args.commit:
         raise ValueError('Run this workflow from the default branch at its dispatch SHA')
