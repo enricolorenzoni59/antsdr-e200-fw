@@ -16,7 +16,7 @@ import zlib
 
 ROOT = Path(__file__).resolve().parents[2]
 INPUT_NAMES = ('rootfs.cpio.gz', 'rootfs.cpio.uboot', 'usr/sbin/iiod',
-               'usr/lib/libiio.so.1.0.0', 'usr/lib/libzstd.so.1.5.7')
+               'usr/lib/libiio.so.1.1.0', 'usr/lib/libzstd.so.1.5.7')
 spec = importlib.util.spec_from_file_location('native_iio', ROOT / 'scripts/build/verify-native-iio.py')
 native_iio = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(native_iio)
@@ -85,7 +85,7 @@ def main():
     if inputs['rootfs.cpio.uboot'][64:] != inputs['rootfs.cpio.gz']:
         raise ValueError('Ramdisk payload mismatch')
     replacements = {
-        name: inputs[name] for name in ('usr/sbin/iiod', 'usr/lib/libiio.so.1.0.0',
+        name: inputs[name] for name in ('usr/sbin/iiod', 'usr/lib/libiio.so.1.1.0',
                                        'usr/lib/libzstd.so.1.5.7')
     }
     replacements['etc/default/iiod'] = (ROOT / 'profiles/iq24-consolidated/iiod.default').read_bytes()

@@ -44,7 +44,7 @@ def main():
     if not (source / '.e200-test-ready').is_file():
         raise SystemExit('Run prepare-transport-tests.py first')
     version, options = recipe('libiio', 'LIBIIO')
-    if version != lock['libiio']['tag'].removeprefix('v'):
+    if version != lock['libiio']['commit']:
         raise ValueError('libiio recipe and source lock disagree')
     prefix = stage / 'usr'
     common = [f'-DCMAKE_INSTALL_PREFIX={prefix}', '-DCMAKE_INSTALL_LIBDIR=lib',

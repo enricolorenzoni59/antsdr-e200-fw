@@ -10,7 +10,7 @@ case "$aio" in
     *) echo 'E200_LIBIIO_AIO must be ON or OFF' >&2; exit 2 ;;
 esac
 host=/work/edge-userspace-output/host
-[ "$(git -C "$source" rev-parse HEAD)" = 9a929664fd3effa500430626803ac59ecf2f4ed3 ]
+[ "$(git -C "$source" rev-parse HEAD)" = e6064c815710edce1f0870c401f96de2d12f9840 ]
 export PATH="$host/bin:$PATH"
 # Network protocol v1 needs Zstandard even with the USB/AIO backend disabled.
 zsource=/next/zstd-1.5.7
