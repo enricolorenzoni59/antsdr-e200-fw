@@ -1,0 +1,86 @@
+diff --git a/iiod/ops.c b/iiod/ops.c
+index 53098ec..a23e3b8 100644
+--- a/iiod/ops.c
++++ b/iiod/ops.c
+@@ -902,6 +902,34 @@ static void remove_thd_entry(struct ThdEntry *t)
+ 	free_thd_entry(t);
+ }
+ 
++#define E200_DEFAULT_KBUFS 4 /* iiod.c initial nb_blocks */
++
++static unsigned int e200_kbufs_get(const struct parser_pdata *pdata,
++				   const struct iio_device *dev)
++{
++	unsigned int i;
++
++	for (i = 0; i < E200_KBUFS_SLOTS; i++)
++		if (pdata->e200_kbufs[i].dev == dev)
++			return pdata->e200_kbufs[i].count;
++	return E200_DEFAULT_KBUFS;
++}
++
++static int e200_kbufs_set(struct parser_pdata *pdata,
++			  const struct iio_device *dev, unsigned int count)
++{
++	unsigned int i;
++
++	for (i = 0; i < E200_KBUFS_SLOTS; i++)
++		if (pdata->e200_kbufs[i].dev == dev || !pdata->e200_kbufs[i].dev)
++			break;
++	if (i == E200_KBUFS_SLOTS)
++		return -ENOSPC;
++	pdata->e200_kbufs[i].dev = dev;
++	pdata->e200_kbufs[i].count = count;
++	return 0;
++}
++
+ static int open_dev_helper(struct parser_pdata *pdata, struct iio_device *dev, size_t samples_count,
+ 		uint32_t *words, bool cyclic)
+ {
+@@ -944,6 +972,9 @@ retry:
+ 	/* Atomically look up the thread and make sure that it is still active
+ 	 * or allocate new one. */
+ 	pthread_mutex_lock(&devlist_lock);
++	/* E200: use this connection's SET BUFFERS_COUNT, else the default;
++	 * a previous client's value must not leak into this open. */
++	dev_pdata->nb_blocks = e200_kbufs_get(pdata, dev);
+ 	entry = dev_pdata->entry;
+ 	if (entry) {
+ 		if (cyclic || entry->cyclic) {
+@@ -1555,7 +1586,6 @@ int set_timeout(struct parser_pdata *pdata, int timeout)
+ int set_buffers_count(struct parser_pdata *pdata, struct iio_device *dev, long value)
+ {
+ 	unsigned int nb = (unsigned int)value;
+-	struct iio_device_pdata *dev_pdata;
+ 	int ret = 0;
+ 
+ 	if (nb < 1) {
+@@ -1568,8 +1598,8 @@ int set_buffers_count(struct parser_pdata *pdata, struct iio_device *dev, long v
+ 		goto err_print_value;
+ 	}
+ 
+-	dev_pdata = iio_device_get_data(dev);
+-	dev_pdata->nb_blocks = nb;
++	/* E200: applied by this connection's next OPEN (open_dev_helper). */
++	ret = e200_kbufs_set(pdata, dev, nb);
+ 
+ err_print_value:
+ 	print_value(pdata, ret);
+diff --git a/iiod/ops.h b/iiod/ops.h
+index 903fe31..60d03e8 100644
+--- a/iiod/ops.h
++++ b/iiod/ops.h
+@@ -121,6 +121,13 @@ struct parser_pdata {
+ 	const void *xml_zstd;
+ 	size_t xml_zstd_len;
+ 
++	/* E200: legacy SET BUFFERS_COUNT values of this connection only. */
++#define E200_KBUFS_SLOTS 4
++	struct {
++		const struct iio_device *dev;
++		unsigned int count;
++	} e200_kbufs[E200_KBUFS_SLOTS];
++
+ 	ssize_t (*writefd)(struct parser_pdata *pdata, const void *buf, size_t len);
+ 	ssize_t (*readfd)(struct parser_pdata *pdata, void *buf, size_t len);
+ };
