@@ -1,10 +1,11 @@
 --- a/iiod/responder.c
 +++ b/iiod/responder.c
-@@ -18,6 +18,7 @@
+@@ -18,7 +18,8 @@
  #include "debug.h"
  #include "iio/iio.h"
  #include "ops.h"
 +#include "e200-affinity.h"
+ #include "udp-stream.h"
  
  #define IIO_ARRAY_SIZE(x) (sizeof(x) ? sizeof(x) / sizeof((x)[0]) : 0)
  

@@ -10,7 +10,7 @@
     "repo": "https://github.com/analogdevicesinc/libiio.git",
     "tag": "v1.0.0",
     "ref": "main",
-    "commit": "e6064c815710edce1f0870c401f96de2d12f9840",
+    "commit": "53e7a2a8c5fd0e3ab2792606a47494e793e5b159",
     "version": "1.1.0",
     "note": "Upstream main after v1.0.0; tag is the latest release it contains"
   },
