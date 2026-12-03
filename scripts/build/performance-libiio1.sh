@@ -87,6 +87,9 @@ if [ ! -d "$source" ]; then
     # Fix for every feature set: a format refresh must not rebuild running
     # legacy streams (issue #30).
     patch -d "$source" -p1 < /project/profiles/iq24-v1/patches/0011-legacy-keep-buffer-on-unchanged-format.patch
+    # Fix for every feature set: a legacy SET BUFFERS_COUNT applies only to
+    # the connection that sent it, not to later clients.
+    patch -d "$source" -p1 < /project/profiles/iq24-v1/patches/0012-legacy-per-connection-buffers-count.patch
     cp "$inputs" "$source/.e200-prepared-inputs"
 fi
 cp "$inputs" /perf/build-inputs.txt
