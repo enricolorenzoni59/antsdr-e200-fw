@@ -1,0 +1,83 @@
+Keep 32 MiB of legacy RX buffering when requests are aggregated (issue #37).
+
+Legacy RX aggregation (0004/0010) splits a large READBUF request into 1 MiB
+DMA blocks, but the block count stayed at the client's kernel buffer count,
+which is 4 for libiio 0.x clients that never call
+iio_device_set_kernel_buffers_count(). A client reading 8 MiB per request
+therefore had 4 x 1 MiB (about 44 ms at 24 MS/s) of board buffering instead
+of 4 x 8 MiB, and any client-side stall longer than that overflowed the RX
+DMA. When aggregation applies, allocate at least E200_LEGACY_RX_BLOCKS
+blocks (default 32, the legacy prefetch maximum; valid range 2..32).
+
+--- a/iiod/ops.c
++++ b/iiod/ops.c
+@@ -364,8 +364,34 @@ static void signal_thread(struct ThdEntry *thd, ssize_t ret)
+ 	thd_entry_event_signal(thd);
+ }
+ 
+-static int create_buf_and_blocks(
+-		struct DevEntry *entry, size_t samples_count, struct iio_channels_mask *mask)
++/*
++ * Legacy RX aggregation splits each large READBUF request into 1 MiB DMA
++ * blocks. Without this, the client's kernel buffer count (4 by default,
++ * libiio 0.x clients rarely change it) applies to the smaller blocks and the
++ * board keeps only 4 MiB (about 44 ms at 24 MS/s) between the DMA and the
++ * network. Keep E200_LEGACY_RX_BLOCKS (default 32, 2..32) blocks instead.
++ */
++static unsigned int e200_legacy_rx_blocks(void)
++{
++	const char *setting = getenv("E200_LEGACY_RX_BLOCKS");
++	unsigned long value;
++	char *end;
++
++	if (!setting || !*setting)
++		return 32;
++
++	errno = 0;
++	value = strtoul(setting, &end, 10);
++	if (errno || *end || value < 2 || value > 32) {
++		IIO_WARNING("Ignoring invalid E200_LEGACY_RX_BLOCKS=%s\n", setting);
++		return 32;
++	}
++
++	return (unsigned int)value;
++}
++
++static int create_buf_and_blocks(struct DevEntry *entry, size_t samples_count,
++		struct iio_channels_mask *mask, unsigned int min_blocks)
+ {
+ 	struct iio_device_pdata *dev_pdata;
+ 	struct iio_buffer *buf;
+@@ -376,6 +402,8 @@ static int create_buf_and_blocks(
+ 
+ 	dev_pdata = iio_device_get_data(entry->dev);
+ 	nb_blocks = dev_pdata->nb_blocks;
++	if (nb_blocks < min_blocks)
++		nb_blocks = min_blocks;
+ 
+ 	entry->blocks = calloc(nb_blocks, sizeof(*entry->blocks));
+ 	if (!entry->blocks)
+@@ -478,6 +506,7 @@ static void rw_thd(struct thread_pool *pool, void *d)
+ 			unsigned int i;
+ 			unsigned int samples_count = 0;
+ 			unsigned int e200_frames;
++			unsigned int min_blocks = 0;
+ 
+ 			free_buf_and_blocks(entry);
+ 
+@@ -508,11 +537,13 @@ static void rw_thd(struct thread_pool *pool, void *d)
+ 			    !is_output && iio_device_get_name(dev) &&
+ 			    !strcmp(iio_device_get_name(dev), "cf-ad9361-lpc") &&
+ 			    e200_frames && samples_count > e200_frames) {
+-				IIO_INFO("E200 aggregate: %u samples in %u-frame DMA blocks\n", samples_count, e200_frames);
++				min_blocks = e200_legacy_rx_blocks();
++				IIO_INFO("E200 aggregate: %u samples in %u-frame DMA blocks, at least %u blocks\n",
++					 samples_count, e200_frames, min_blocks);
+ 				samples_count = e200_frames;
+ 			}
+ 
+-			ret = create_buf_and_blocks(entry, samples_count, entry->mask);
++			ret = create_buf_and_blocks(entry, samples_count, entry->mask, min_blocks);
+ 			if (ret) {
+ 				IIO_ERROR("Unable to create buffer\n");
+ 				break;
