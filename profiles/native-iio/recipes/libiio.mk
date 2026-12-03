@@ -4,7 +4,7 @@
 
 # Upstream main after v1.0.0 (CMake version 1.1.0); keep in step with
 # configs/modernization.lock.json.
-LIBIIO_VERSION = e6064c815710edce1f0870c401f96de2d12f9840
+LIBIIO_VERSION = 53e7a2a8c5fd0e3ab2792606a47494e793e5b159
 LIBIIO_SITE = $(call github,analogdevicesinc,libiio,$(LIBIIO_VERSION))
 LIBIIO_INSTALL_STAGING = YES
 LIBIIO_LICENSE = LGPL-2.1+
