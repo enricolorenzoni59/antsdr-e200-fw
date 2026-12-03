@@ -157,12 +157,12 @@ index 000000000..c601c7f4d
 +	status = "okay";
 +	
 +	phy-handle = <&phy0>;
-+	phy-mode = "rgmii-rxid";
++	phy-mode = "rgmii-id";
 +	xlnx,has-mdio = <0x1>;
 +	gmii2rgmii-phy-handle = <&gmii_to_rgmii_0>;
 +	
 +	phy0: phy@1 {
-+		compatible = "ethernet-phy-id011c.c916";
++		compatible = "ethernet-phy-id001c.c916";
 +		device_type = "ethernet-phy";
 +		reg = <0x1>;
 +		/* The GEM has no LPI support: keep EEE off on this link. */
