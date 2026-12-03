@@ -1,24 +1,95 @@
 diff --git a/iiod/ops.c b/iiod/ops.c
-index 53098ec..a23e3b8 100644
+index 53098ec..208f1dd 100644
 --- a/iiod/ops.c
 +++ b/iiod/ops.c
-@@ -902,6 +902,34 @@ static void remove_thd_entry(struct ThdEntry *t)
+@@ -15,6 +15,8 @@
+ #include <stdbool.h>
+ #include <string.h>
+ #include <sys/eventfd.h>
++#include <sys/socket.h>
++#include <netinet/in.h>
+ #include <time.h>
+ 
+ #include "debug.h"
+@@ -902,6 +904,101 @@ static void remove_thd_entry(struct ThdEntry *t)
  	free_thd_entry(t);
  }
  
 +#define E200_DEFAULT_KBUFS 4 /* iiod.c initial nb_blocks */
 +
-+static unsigned int e200_kbufs_get(const struct parser_pdata *pdata,
-+				   const struct iio_device *dev)
++/* Open connections that hold a legacy SET BUFFERS_COUNT value, and the
++ * order of the SETs. Both are protected by devlist_lock. */
++static SLIST_HEAD(E200KbufsOwners, parser_pdata) e200_kbufs_owners =
++	SLIST_HEAD_INITIALIZER(e200_kbufs_owners);
++static unsigned long e200_kbufs_seq;
++
++static void e200_peer_init(struct parser_pdata *pdata)
++{
++	struct sockaddr_storage ss;
++	socklen_t len = sizeof(ss);
++	unsigned char *addr = pdata->e200_peer;
++
++	if (pdata->e200_peer_valid || !pdata->fd_in_is_socket)
++		return;
++	if (getpeername(pdata->fd_in, (struct sockaddr *)&ss, &len))
++		return;
++	if (ss.ss_family == AF_INET6) {
++		memcpy(addr, &((struct sockaddr_in6 *)&ss)->sin6_addr, 16);
++	} else if (ss.ss_family == AF_INET) {
++		memset(addr, 0, 10);
++		addr[10] = addr[11] = 0xff;
++		memcpy(addr + 12, &((struct sockaddr_in *)&ss)->sin_addr, 4);
++	} else {
++		return;
++	}
++	pdata->e200_peer_valid = true;
++}
++
++static bool e200_kbufs_find(const struct parser_pdata *pdata,
++			    const struct iio_device *dev,
++			    unsigned int *count, unsigned long *seq)
 +{
 +	unsigned int i;
 +
-+	for (i = 0; i < E200_KBUFS_SLOTS; i++)
-+		if (pdata->e200_kbufs[i].dev == dev)
-+			return pdata->e200_kbufs[i].count;
-+	return E200_DEFAULT_KBUFS;
++	for (i = 0; i < E200_KBUFS_SLOTS; i++) {
++		if (pdata->e200_kbufs[i].dev == dev) {
++			*count = pdata->e200_kbufs[i].count;
++			*seq = pdata->e200_kbufs[i].seq;
++			return true;
++		}
++	}
++	return false;
 +}
 +
++/* Called with devlist_lock held. */
++static unsigned int e200_kbufs_get(const struct parser_pdata *pdata,
++				   const struct iio_device *dev)
++{
++	const struct parser_pdata *other;
++	unsigned int count = E200_DEFAULT_KBUFS, value;
++	unsigned long newest = 0, seq;
++
++	/* A SET sent on this connection wins. */
++	if (e200_kbufs_find(pdata, dev, &count, &seq))
++		return count;
++	if (!pdata->e200_peer_valid)
++		return count;
++
++	/* libiio 0.x: the SET came on the client's context socket. Use the
++	 * newest value set by a still-open connection from the same host. */
++	SLIST_FOREACH(other, &e200_kbufs_owners, e200_kbufs_entry) {
++		if (!other->e200_peer_valid ||
++		    memcmp(other->e200_peer, pdata->e200_peer, sizeof(pdata->e200_peer)))
++			continue;
++		if (e200_kbufs_find(other, dev, &value, &seq) && seq > newest) {
++			newest = seq;
++			count = value;
++		}
++	}
++	return count;
++}
++
++/* Called with devlist_lock held. */
 +static int e200_kbufs_set(struct parser_pdata *pdata,
 +			  const struct iio_device *dev, unsigned int count)
 +{
@@ -31,23 +102,34 @@ index 53098ec..a23e3b8 100644
 +		return -ENOSPC;
 +	pdata->e200_kbufs[i].dev = dev;
 +	pdata->e200_kbufs[i].count = count;
++	pdata->e200_kbufs[i].seq = ++e200_kbufs_seq;
++	if (!pdata->e200_kbufs_listed) {
++		SLIST_INSERT_HEAD(&e200_kbufs_owners, pdata, e200_kbufs_entry);
++		pdata->e200_kbufs_listed = true;
++	}
 +	return 0;
 +}
 +
  static int open_dev_helper(struct parser_pdata *pdata, struct iio_device *dev, size_t samples_count,
  		uint32_t *words, bool cyclic)
  {
-@@ -944,6 +972,9 @@ retry:
+@@ -939,11 +1036,15 @@ static int open_dev_helper(struct parser_pdata *pdata, struct iio_device *dev, s
+ 	thd->eventfd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+ 
+ 	dev_pdata = iio_device_get_data(dev);
++	e200_peer_init(pdata);
+ 
+ retry:
  	/* Atomically look up the thread and make sure that it is still active
  	 * or allocate new one. */
  	pthread_mutex_lock(&devlist_lock);
-+	/* E200: use this connection's SET BUFFERS_COUNT, else the default;
-+	 * a previous client's value must not leak into this open. */
++	/* E200: use this client's SET BUFFERS_COUNT, else the default; a
++	 * value from a closed or other client must not leak into this open. */
 +	dev_pdata->nb_blocks = e200_kbufs_get(pdata, dev);
  	entry = dev_pdata->entry;
  	if (entry) {
  		if (cyclic || entry->cyclic) {
-@@ -1555,7 +1586,6 @@ int set_timeout(struct parser_pdata *pdata, int timeout)
+@@ -1555,7 +1656,6 @@ int set_timeout(struct parser_pdata *pdata, int timeout)
  int set_buffers_count(struct parser_pdata *pdata, struct iio_device *dev, long value)
  {
  	unsigned int nb = (unsigned int)value;
@@ -55,22 +137,41 @@ index 53098ec..a23e3b8 100644
  	int ret = 0;
  
  	if (nb < 1) {
-@@ -1568,8 +1598,8 @@ int set_buffers_count(struct parser_pdata *pdata, struct iio_device *dev, long v
+@@ -1568,8 +1668,12 @@ int set_buffers_count(struct parser_pdata *pdata, struct iio_device *dev, long v
  		goto err_print_value;
  	}
  
 -	dev_pdata = iio_device_get_data(dev);
 -	dev_pdata->nb_blocks = nb;
-+	/* E200: applied by this connection's next OPEN (open_dev_helper). */
++	/* E200: applied by this client's next OPEN (open_dev_helper) and
++	 * forgotten when this connection closes. */
++	e200_peer_init(pdata);
++	pthread_mutex_lock(&devlist_lock);
 +	ret = e200_kbufs_set(pdata, dev, nb);
++	pthread_mutex_unlock(&devlist_lock);
  
  err_print_value:
  	print_value(pdata, ret);
+@@ -1677,6 +1781,14 @@ void ascii_interpreter(struct parser_pdata *pdata)
+ 	/* Close all opened devices */
+ 	for (i = 0; i < iio_context_get_devices_count(pdata->ctx); i++)
+ 		close_dev_helper(pdata, iio_context_get_device(pdata->ctx, i));
++
++	/* E200: this connection's SET BUFFERS_COUNT values end with it. */
++	pthread_mutex_lock(&devlist_lock);
++	if (pdata->e200_kbufs_listed) {
++		SLIST_REMOVE(&e200_kbufs_owners, pdata, parser_pdata, e200_kbufs_entry);
++		pdata->e200_kbufs_listed = false;
++	}
++	pthread_mutex_unlock(&devlist_lock);
+ }
+ 
+ void enable_binary(struct parser_pdata *pdata)
 diff --git a/iiod/ops.h b/iiod/ops.h
-index 903fe31..60d03e8 100644
+index 903fe31..4511130 100644
 --- a/iiod/ops.h
 +++ b/iiod/ops.h
-@@ -121,6 +121,13 @@ struct parser_pdata {
+@@ -121,6 +121,21 @@ struct parser_pdata {
  	const void *xml_zstd;
  	size_t xml_zstd_len;
  
@@ -79,7 +180,15 @@ index 903fe31..60d03e8 100644
 +	struct {
 +		const struct iio_device *dev;
 +		unsigned int count;
++		unsigned long seq;
 +	} e200_kbufs[E200_KBUFS_SLOTS];
++	/* E200: libiio 0.x sends SET on its context socket and OPEN on a
++	 * separate device socket, so an OPEN also looks at the values that
++	 * other open connections from the same peer host set. */
++	SLIST_ENTRY(parser_pdata) e200_kbufs_entry;
++	bool e200_kbufs_listed;
++	bool e200_peer_valid;
++	unsigned char e200_peer[16]; /* IPv6 or v4-mapped address, no port */
 +
  	ssize_t (*writefd)(struct parser_pdata *pdata, const void *buf, size_t len);
  	ssize_t (*readfd)(struct parser_pdata *pdata, void *buf, size_t len);
