@@ -1,5 +1,5 @@
 {
   "board": "ANTSDR E200",
-  "dtb_sha256": "92e9e353dc22a1fd922de6fde902515879d5de54779e347b59592373faff7760",
+  "dtb_sha256": "87e1bddcae30e9bed3982eb263b4da62807cd19bbc1071458f57e7c8d6706488",
   "source": "Pinned E200 device tree with retained vendor FPGA; changes require board review."
 }
