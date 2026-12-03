@@ -109,7 +109,7 @@ def test_upload_is_always_draft_and_exact_commit(inputs, monkeypatch, remote_err
             return '[[]]'
         release = {'tag_name': TAG, 'draft': True, 'prerelease': True, 'target_commitish': COMMIT,
             'html_url': 'draft URL', 'assets': [dict(name=p.name, size=p.stat().st_size,
-            digest='sha256:' + bundle.digest(p)) for p in out.iterdir()]}
+            digest='sha256:' + bundle.digest(p)) for p in sorted(out.iterdir())]}
         if remote_error == 'missing': release['assets'].pop()
         if remote_error == 'digest': release['assets'][0]['digest'] = 'sha256:' + '0' * 64
         if remote_error == 'published': release['draft'] = False
@@ -181,7 +181,7 @@ def test_workflow_cli_refuses_a_feature_branch_before_network():
 def remote_release(out, **changes):
     release = {'tag_name': TAG, 'draft': True, 'prerelease': True, 'target_commitish': COMMIT,
                'html_url': 'draft URL', 'assets': [dict(name=p.name, size=p.stat().st_size,
-               digest='sha256:' + bundle.digest(p)) for p in out.iterdir()]}
+               digest='sha256:' + bundle.digest(p)) for p in sorted(out.iterdir())]}
     release.update(changes)
     return release
 
@@ -225,7 +225,8 @@ def test_upload_failure_names_the_failed_condition(inputs, monkeypatch):
         draft.upload('owner/repo', TAG, COMMIT, out)
 
 
-@pytest.mark.parametrize('remote_error', [None, 'digest', 'published', 'manifest'])
+@pytest.mark.parametrize('remote_error', [None, 'digest:SHA256SUMS', 'digest:QUICKSTART.md',
+                                          'published', 'manifest'])
 def test_verify_only_checks_an_existing_draft_without_writes(inputs, monkeypatch, remote_error):
     work, out, _ = inputs
     bundle.prepare(work, out, TAG, COMMIT)
@@ -242,8 +243,10 @@ def test_verify_only_checks_an_existing_draft_without_writes(inputs, monkeypatch
             return ''
         assert args[0] == 'api', 'Must not write'
         release = remote_release(out)
-        if remote_error == 'digest':
-            release['assets'][0]['digest'] = 'sha256:' + '0' * 64
+        if remote_error and remote_error.startswith('digest:'):
+            name = remote_error.split(':', 1)[1]
+            asset = next(a for a in release['assets'] if a['name'] == name)
+            asset['digest'] = 'sha256:' + '0' * 64
         if remote_error == 'published':
             release['draft'] = False
         return json.dumps([[release]])
