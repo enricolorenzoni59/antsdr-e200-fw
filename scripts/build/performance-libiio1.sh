@@ -90,6 +90,10 @@ if [ ! -d "$source" ]; then
     # Fix for every feature set: a legacy SET BUFFERS_COUNT applies only to
     # the connection that sent it, not to later clients.
     patch -d "$source" -p1 < /project/profiles/iq24-v1/patches/0012-legacy-per-connection-buffers-count.patch
+    # Legacy RX aggregation keeps 32 MiB of DMA buffering, not 4 x 1 MiB.
+    if [ "$aggregate" = 1 ] && [ "$dual" = 1 ]; then
+        patch -d "$source" -p1 < /project/profiles/iq24-v1/patches/0013-legacy-rx-aggregate-block-count.patch
+    fi
     cp "$inputs" "$source/.e200-prepared-inputs"
 fi
 cp "$inputs" /perf/build-inputs.txt
