@@ -110,8 +110,8 @@ def wait_for_draft(repo, tag, commit, sizes, checksums):
 def verify(repo, tag, commit):
     """Re-verify an existing draft from its own checksums, without changing it.
 
-    Only SHA256SUMS and release-manifest.json are downloaded; the other assets
-    are compared with the digests GitHub records for them.
+    Only SHA256SUMS and release-manifest.json are downloaded; every asset,
+    SHA256SUMS included, is compared with the digest GitHub records for it.
     """
     assets.validate_identity(tag, commit)
     if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo):
@@ -121,15 +121,15 @@ def verify(repo, tag, commit):
         gh('release', 'download', tag, '--repo', repo, '--dir', str(folder),
            '--pattern', 'SHA256SUMS', '--pattern', 'release-manifest.json')
         checksums = read_checksums(folder / 'SHA256SUMS')
+        sums_digest = assets.digest(folder / 'SHA256SUMS')
         manifest_digest = assets.digest(folder / 'release-manifest.json')
         manifest = json.loads((folder / 'release-manifest.json').read_text())
     if manifest_digest != checksums['release-manifest.json']:
         raise ValueError('release-manifest.json does not match SHA256SUMS')
     if manifest['source_commit'] != commit or manifest['tag'] != tag:
         raise ValueError('Draft manifest and requested identity differ')
-    release = wait_for_draft(repo, tag, commit, {}, checksums)
-    unchecked = sorted(a['name'] for a in release['assets']
-                       if a['name'] != 'SHA256SUMS' and not a.get('digest'))
+    release = wait_for_draft(repo, tag, commit, {}, dict(checksums, SHA256SUMS=sums_digest))
+    unchecked = sorted(a['name'] for a in release['assets'] if not a.get('digest'))
     if unchecked:
         raise RuntimeError('GitHub reports no digest for: ' + ', '.join(unchecked))
     print(f"{release['html_url']}\nimage sha256 {manifest['image']['sha256']}")

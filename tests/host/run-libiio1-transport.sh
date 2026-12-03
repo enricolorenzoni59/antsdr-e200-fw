@@ -11,6 +11,12 @@ sed -e "s@../rf/tcp-transport.c@$source/iiod/tcp-transport.c@" \
 cc -std=gnu11 -O1 -g -Wall -Wextra -Werror -Wno-misleading-indentation \
     -fsanitize=address,undefined "$output/check.c" -o "$output/check"
 "$output/check"
+sed -n '/^#define E200_DEFAULT_KBUFS/,/^static int open_dev_helper(/{ /^static int open_dev_helper(/d; p; }' \
+    "$source/iiod/ops.c" > "$output/actual-kbufs.inc"
+cc -std=gnu11 -D_GNU_SOURCE -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter \
+    -fsanitize=address,undefined -I"$output" \
+    "$project/tests/host/test_iiod1_kbufs.c" -o "$output/kbufs-check"
+"$output/kbufs-check"
 if grep -q e200_zc_register "$source/iiod/e200-zerocopy.h"; then
     cc -std=gnu11 -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter \
         -fsanitize=address,undefined -I"$source/iiod" \
