@@ -23,8 +23,13 @@ reproduced overflow on earlier images; connect before capture. See the
 ## Quick quick start: prebuilt image
 
 Published images will be listed under [GitHub Releases](https://github.com/enricolorenzoni59/antsdr-e200-fw/releases).
-For a published preview: download `e200-sd.img.xz` and its `.sha256`, verify the
-checksum, write the image to a microSD, then boot and connect Ethernet.
+For a published preview: download `e200-sd-novendor.img.xz`,
+`e200-sd-assembly.json`, `e200-sd-assemble.py` and `SHA256SUMS` and verify the
+checksums. Then run `python3 e200-sd-assemble.py`: it downloads the official
+MicroPhase v0.39 archive, verifies it, adds MicroPhase's `BOOT.bin` and FPGA
+bitstream (which this project does not redistribute) and writes `e200-sd.img`,
+byte-identical to the tested image. Write it to a microSD, then boot and
+connect Ethernet.
 Each release includes `QUICKSTART.md`, its exact source commit and qualification status.
 Release drafts are maintainer review packages; a successful build is not a hardware test.
 See [draft release preparation](docs/release-draft.md). No binary release is cleared yet.

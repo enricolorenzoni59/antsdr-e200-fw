@@ -37,10 +37,21 @@ steps, not to compilation or source collection, and checkout does not persist cr
 
 ## Assets and checks
 
-The draft contains `e200-sd.img.xz`, its companion `.sha256`, `SHA256SUMS`,
-`QUICKSTART.md`, `RELEASE.md`, build/SD/release manifests and
-`source-materials.tar.gz`. QSPI byproducts, build logs and unrelated workspace
-files are excluded. Only metadata is uploaded as an Actions artifact.
+The draft contains `e200-sd-novendor.img.xz`, its companion `.sha256`,
+`e200-sd-assembly.json`, `e200-sd-assemble.py`, `SHA256SUMS`, `QUICKSTART.md`,
+`RELEASE.md`, build/SD/release manifests and `source-materials.tar.gz`. QSPI
+byproducts, build logs and unrelated workspace files are excluded. Only metadata
+is uploaded as an Actions artifact.
+
+MicroPhase's `BOOT.bin` (FSBL, FPGA configuration and U-Boot) and FPGA
+bitstream are not redistributed. Preparation finds each of them exactly once
+in the built SD image, zeroes those bytes and records their offsets, sizes and
+SHA256 in `e200-sd-assembly.json`. It then reassembles the image from the
+vendor files and refuses to continue unless the result is byte-identical to
+the built image. Users run `e200-sd-assemble.py` (Python 3.8+, standard library
+only). It downloads the official v0.39 `e200.zip` (or takes `--vendor-zip`),
+checks the archive and member SHA256 values, restores the two files and writes
+`e200-sd.img` only if its SHA256 matches the built image.
 
 Preparation checks the image size/hash against the SD manifest, build-source
 hashes against the checkout, and the source inventory's exact commit, file set

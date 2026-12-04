@@ -15,7 +15,8 @@ ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('assets', ROOT / 'scripts/package/release-assets.py')
 assets = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(assets)
-NAMES = {'e200-sd.img.xz', 'e200-sd.img.xz.sha256', 'source-materials.tar.gz',
+NAMES = {'e200-sd-novendor.img.xz', 'e200-sd-novendor.img.xz.sha256', 'e200-sd-assembly.json',
+         'e200-sd-assemble.py', 'source-materials.tar.gz',
          'build-manifest.json', 'sd-manifest.json', 'release-manifest.json',
          'QUICKSTART.md', 'RELEASE.md', 'SHA256SUMS'}
 # The release list can lag behind a just-created draft; poll before failing.

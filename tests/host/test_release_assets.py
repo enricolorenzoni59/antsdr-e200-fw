@@ -33,8 +33,17 @@ def inputs(tmp_path):
     work = tmp_path / 'work'
     sd = work / 'package/sd'
     sd.mkdir(parents=True)
-    image = b'fixture image\0' * 1024
+    boot, bit = b'vendor boot ' * 300, b'vendor bitstream ' * 200
+    image = b'fixture image\0' * 512 + boot + b'\1' * 4096 + bit + b'tail\0' * 64
     (sd / 'e200-sd.img').write_bytes(image)
+    vendor = work / 'vendor'
+    vendor.mkdir()
+    (vendor / 'BOOT.BIN').write_bytes(boot)
+    (vendor / 'system_top.bit').write_bytes(bit)
+    (vendor / 'provenance.json').write_text(json.dumps({
+        'release': 'v0.39', 'source_url': 'https://example.invalid/e200.zip', 'archive_sha256': '0' * 64,
+        'files': [{'path': 'build_sdimg/BOOT.bin', 'size': len(boot), 'sha256': hashlib.sha256(boot).hexdigest()},
+                  {'path': 'build/system_top.bit', 'size': len(bit), 'sha256': hashlib.sha256(bit).hexdigest()}]}))
     (sd / 'e200-qspi.itb').write_bytes(b'not a release asset')
     recorded = {'bytes': len(image), 'sha256': hashlib.sha256(image).hexdigest()}
     (sd / 'manifest.json').write_text(json.dumps({'artifacts': {'e200-sd.img': recorded}}))
@@ -53,7 +62,15 @@ def test_complete_bundle_checksums_sources_and_draft_state(inputs):
     work, out, image = inputs
     bundle.prepare(work, out, TAG, COMMIT)
     assert {p.name for p in out.iterdir()} == draft.NAMES
-    assert lzma.open(out / 'e200-sd.img.xz').read() == image
+    published = lzma.open(out / 'e200-sd-novendor.img.xz').read()
+    assert len(published) == len(image)
+    vendor = work / 'vendor'
+    for name in ('BOOT.BIN', 'system_top.bit'):
+        assert (vendor / name).read_bytes() not in published
+    plan = json.loads((out / 'e200-sd-assembly.json').read_text())
+    blobs = {'build_sdimg/BOOT.bin': (vendor / 'BOOT.BIN').read_bytes(),
+             'build/system_top.bit': (vendor / 'system_top.bit').read_bytes()}
+    assert bundle.assembler.assemble(published, plan, blobs) == image
     for line in (out / 'SHA256SUMS').read_text().splitlines():
         expected, name = line.split('  ')
         assert bundle.digest(out / name) == expected
@@ -64,7 +81,8 @@ def test_complete_bundle_checksums_sources_and_draft_state(inputs):
     assert not status['hardware_validated'] and not status['redistribution_review_complete']
 
 
-@pytest.mark.parametrize('failure', ['image', 'source-commit', 'extra-source', 'source-bytes', 'symlink', 'build-source'])
+@pytest.mark.parametrize('failure', ['image', 'source-commit', 'extra-source', 'source-bytes', 'symlink', 'build-source',
+                                     'vendor-bytes', 'vendor-missing-from-image', 'vendor-twice'])
 def test_mixed_or_tampered_inputs_fail_before_output(inputs, failure):
     work, out, _ = inputs
     sources = work / 'package/source-materials'
@@ -79,6 +97,17 @@ def test_mixed_or_tampered_inputs_fail_before_output(inputs, failure):
         (sources / 'project.tar.gz').write_bytes(b'changed')
     elif failure == 'symlink':
         (sources / 'linked').symlink_to(work / 'package/sd/e200-sd.img')
+    elif failure.startswith('vendor'):
+        boot = (work / 'vendor/BOOT.BIN').read_bytes()
+        if failure == 'vendor-bytes':
+            (work / 'vendor/BOOT.BIN').write_bytes(boot[:-1] + b'X')
+        else:
+            image = (work / 'package/sd/e200-sd.img').read_bytes()
+            image = image.replace(boot, bytes(len(boot))) if failure == 'vendor-missing-from-image' else image + boot
+            (work / 'package/sd/e200-sd.img').write_bytes(image)
+            p = work / 'package/sd/manifest.json'
+            p.write_text(json.dumps({'artifacts': {'e200-sd.img': {
+                'bytes': len(image), 'sha256': hashlib.sha256(image).hexdigest()}}}))
     else:
         p = work / 'package/build-manifest.json'
         q = json.loads(p.read_text()); q['source_files']['configs/release.lock.json'] = '0' * 64
@@ -133,7 +162,7 @@ def test_existing_tag_never_creates_a_release(monkeypatch):
 def test_changed_asset_never_reaches_upload(inputs, monkeypatch):
     work, out, _ = inputs
     bundle.prepare(work, out, TAG, COMMIT)
-    (out / 'e200-sd.img.xz').write_bytes(b'changed')
+    (out / 'e200-sd-novendor.img.xz').write_bytes(b'changed')
     monkeypatch.setattr(draft, 'optional', lambda endpoint: None)
     def gh(*args):
         assert args[0] == 'api', 'Must not upload'
