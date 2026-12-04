@@ -1,8 +1,28 @@
 # Qualification status
 
 Developer preview. The current candidate runs Linux 6.12.120 and native libiio
-1.1.0 (upstream `main` e6064c81) for all firmware libraries, tools and iiod,
+1.1.0 (upstream `main` 53e7a2a8) for all firmware libraries, tools and iiod,
 without the v0 ABI shim. It retains v0 network protocol support.
+
+## main 39aa80e image (2026-12-04)
+
+`main` at `39aa80ed` builds the image with SHA256
+`5815b7e0136233a61243ea29591c2ea48553b4abc4646743b4942e37925f94da`. It is
+attached to the release draft `v0.1.0-dev.3`. It was written to the test
+microSD with matching readback.
+
+After a physical power cycle, on a single boot, these checks passed:
+
+- automatic SD boot with the expected kernel, iiod and gigabit PHY;
+- the local self-test;
+- native RX at 23 and 24 MS/s and legacy RX at 23 MS/s, 10 minutes each,
+  with no DMA overflow;
+- native TX at 20 MS/s and legacy TX at 9.14 MS/s, 10 minutes each, with no
+  underflow or RF gaps after the stream start.
+
+Still pending for publication: runtime notices and vendor BOOT.BIN/FSBL/FPGA
+source and redistribution review. See the
+[validation record](validation-2026-12-04.md).
 
 ## Linux 6.12.120 / libiio 1.1.0 image (2026-12-02)
 

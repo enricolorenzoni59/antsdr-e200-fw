@@ -4,20 +4,21 @@ Modern Linux firmware for **ANTSDR E200**, with libiio network streaming and a
 Docker build that assembles a complete microSD image. Independent community project.
 
 **Developer preview:** this candidate runs ADI Linux **6.12.120** and native
-**libiio 1.1.0** (upstream `main` e6064c81) throughout the firmware, including
+**libiio 1.1.0** (upstream `main` 53e7a2a8) throughout the firmware, including
 iiod, local tools and libad9361. Legacy network clients remain supported. The
 old library, ABI shim and recovery daemon are removed.
 
 The current image passed these checks:
 
-- SD write/readback and automatic warm boot;
+- SD write/readback and automatic boot after a physical power cycle;
 - local self-tests;
-- native RX at 24 MS/s;
-- native and legacy TX streams, including single-frame and burst-tail delivery.
+- 10-minute native RX at 23 and 24 MS/s and legacy RX at 23 MS/s;
+- 10-minute native and legacy TX streams, plus single-frame and burst-tail
+  delivery.
 
-Physical cold boot of this image remains pending. New SSH sessions during RX
-reproduced overflow on earlier images; connect before capture. See the
-[latest validation record](docs/validation-2026-12-02.md) and
+At 24 MS/s the board CPU is at its limit: new SSH sessions or libiio contexts
+during RX can cause overflow, so connect before capture or use 23 MS/s. See the
+[latest validation record](docs/validation-2026-12-04.md) and
 [release status](docs/release-status.md).
 
 ## Quick quick start: prebuilt image
