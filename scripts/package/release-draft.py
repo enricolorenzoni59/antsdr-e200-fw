@@ -16,7 +16,7 @@ spec = importlib.util.spec_from_file_location('assets', ROOT / 'scripts/package/
 assets = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(assets)
 NAMES = {'e200-sd-novendor.img.xz', 'e200-sd-novendor.img.xz.sha256', 'e200-sd-assembly.json',
-         'e200-sd-assemble.py', 'source-materials.tar.gz',
+         'e200-sd-assemble.py', 'source-materials.tar.gz', 'THIRD-PARTY-NOTICES.tar.gz',
          'build-manifest.json', 'sd-manifest.json', 'release-manifest.json',
          'QUICKSTART.md', 'RELEASE.md', 'SHA256SUMS'}
 # The release list can lag behind a just-created draft; poll before failing.

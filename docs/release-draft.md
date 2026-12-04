@@ -39,7 +39,8 @@ steps, not to compilation or source collection, and checkout does not persist cr
 
 The draft contains `e200-sd-novendor.img.xz`, its companion `.sha256`,
 `e200-sd-assembly.json`, `e200-sd-assemble.py`, `SHA256SUMS`, `QUICKSTART.md`,
-`RELEASE.md`, build/SD/release manifests and `source-materials.tar.gz`. QSPI
+`RELEASE.md`, build/SD/release manifests, `source-materials.tar.gz` and
+`THIRD-PARTY-NOTICES.tar.gz`. QSPI
 byproducts, build logs and unrelated workspace files are excluded. Only metadata
 is uploaded as an Actions artifact.
 
@@ -52,6 +53,13 @@ the built image. Users run `e200-sd-assemble.py` (Python 3.8+, standard library
 only). It downloads the official v0.39 `e200.zip` (or takes `--vendor-zip`),
 checks the archive and member SHA256 values, restores the two files and writes
 `e200-sd.img` only if its SHA256 matches the built image.
+
+`THIRD-PARTY-NOTICES.tar.gz` is generated from the collected sources: every
+Buildroot legal-info license text, plus the texts Buildroot does not cover
+(Linux, libiio/iiod GPL and MIT parts and libini, glibc and GCC runtime from
+the Arm source snapshot, the Buildroot skeleton and this project). Its
+`README.md` maps each shipped component to its license, notices and source
+archive. Preparation stops if any expected text is missing.
 
 Preparation checks the image size/hash against the SD manifest, build-source
 hashes against the checkout, and the source inventory's exact commit, file set

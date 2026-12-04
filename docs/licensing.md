@@ -48,13 +48,29 @@ correspondence, FSBL notices and FPGA HDL licensing questions below therefore
 no longer block a binary release; they remain open for any future release that
 ships those files.
 
+## Runtime license review (2026-12-04, image `5815b7e0…`)
+
+The rootfs of the tested image was unpacked and its 750 files compared with
+the Buildroot manifest. Every regular executable and library belongs to one of:
+the 15 Buildroot target packages, libiio/iiod built outside Buildroot, the Arm
+toolchain runtime (glibc, libgcc_s, libstdc++, libatomic, libgomp,
+libgfortran), Buildroot's skeleton, or this project's scripts. The kernel and
+device tree are the only other shipped payloads.
+
+Buildroot legal-info lacked four groups of texts: the libiio GPL (iiod and
+`iio_*` tools), MIT and libini licenses; glibc's and the GCC runtime's
+licenses (Buildroot lists the toolchain as `unknown`); Linux; and the
+Buildroot skeleton. The release asset `THIRD-PARTY-NOTICES.tar.gz` now
+includes them, generated from `source-materials.tar.gz`, which carries the
+corresponding source of every component (the Arm source snapshot for the
+runtime). No shipped component has a license that forbids binary
+redistribution with source and notices.
+
 Outstanding work before redistribution:
 
-- Finish component-level license and notice review for the files we do ship,
-  including the separate Arm runtime sources rather than treating the binary
-  SDK as source code.
-- Regenerate the review SPDX, counts and notices above for the exact release
-  build; the figures above describe an earlier image.
+- Maintainer sign-off on this review and on publishing a specific draft.
+- The review SPDX and counts above describe an earlier image; regenerate them
+  if a firmware-wide SPDX is wanted for a release.
 
 The public E200 schematic has restrictive copying terms and is not redistributed
 here. AMD/Xilinx tool installations are neither downloaded by project scripts nor
