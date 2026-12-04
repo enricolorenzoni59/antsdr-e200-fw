@@ -39,17 +39,22 @@ notice bundles remain outside Git while redistribution review is open.
 The Arm runtime includes glibc 2.40; its source version matches the collected
 snapshot, which also contains GCC sources and runtime-exception notices.
 
+Release drafts do not redistribute MicroPhase's `BOOT.bin` (FSBL, U-Boot,
+FPGA configuration) or FPGA bitstream: the published SD image has those bytes
+zeroed, and `e200-sd-assemble.py` restores them on the user's machine from the
+official MicroPhase v0.39 archive, verified by SHA256 (see
+[draft release preparation](release-draft.md)). The vendor U-Boot source
+correspondence, FSBL notices and FPGA HDL licensing questions below therefore
+no longer block a binary release; they remain open for any future release that
+ships those files.
+
 Outstanding work before redistribution:
 
-- Finish component-level license and notice review, including the separate
-  Arm runtime sources rather than treating the binary SDK as source code.
-- Resolve the corresponding U-Boot source and changes for the downloaded
-  BOOT.BIN, which is outside Buildroot's package graph.
-- Audit MicroPhase-origin additions and the specific FPGA/FSBL artifacts. A public
-  download URL alone is not a redistribution license.
-- Complete the vendor source/notice collection and release bundle. The validated
-  review SPDX deliberately retains unresolved license conclusions; structural
-  validation and available source archives are not redistribution clearance.
+- Finish component-level license and notice review for the files we do ship,
+  including the separate Arm runtime sources rather than treating the binary
+  SDK as source code.
+- Regenerate the review SPDX, counts and notices above for the exact release
+  build; the figures above describe an earlier image.
 
 The public E200 schematic has restrictive copying terms and is not redistributed
 here. AMD/Xilinx tool installations are neither downloaded by project scripts nor

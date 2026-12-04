@@ -2,6 +2,7 @@
 """Prepare review-only SD release assets from one build and its source inventory."""
 import argparse
 import hashlib
+import importlib.util
 import json
 import lzma
 from pathlib import Path
@@ -11,6 +12,12 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[2]
 MAX_ASSET_BYTES = 2 * 1024**3 - 1
+ASSEMBLER = Path(__file__).with_name('e200-sd-assemble.py')
+_spec = importlib.util.spec_from_file_location('e200_sd_assemble', ASSEMBLER)
+assembler = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(assembler)
+# MicroPhase files that stay out of published assets, with their names in work/vendor.
+VENDOR_FILES = {'build_sdimg/BOOT.bin': 'BOOT.BIN', 'build/system_top.bit': 'system_top.bit'}
 
 
 def digest(path):
@@ -42,6 +49,40 @@ def checked_files(folder, inventory):
             raise ValueError('Source checksum mismatch: ' + name)
 
 
+def vendor_free(image, blobs):
+    """Zero each vendor file inside the image; each must appear exactly once."""
+    redacted = bytearray(image)
+    places = {}
+    for member, data in blobs.items():
+        start = image.find(data)
+        if start < 0 or image.find(data, start + 1) >= 0:
+            raise ValueError('Vendor file must appear exactly once in the SD image: ' + member)
+        places[member] = start
+        redacted[start:start + len(data)] = bytes(len(data))
+    return bytes(redacted), places
+
+
+def assembly_plan(work, image, lock):
+    """Return the vendor-free image and the plan to restore it to the tested bytes."""
+    records = {entry['path']: entry for entry in lock['files']}
+    blobs = {}
+    for member, name in VENDOR_FILES.items():
+        data = (work / 'vendor' / name).read_bytes()
+        if len(data) != records[member]['size'] or assembler.sha256(data) != records[member]['sha256']:
+            raise ValueError('Vendor file does not match its lock: ' + member)
+        blobs[member] = data
+    redacted, places = vendor_free(image, blobs)
+    plan = {'image': {'bytes': len(image), 'sha256': assembler.sha256(image)},
+            'redacted_sha256': assembler.sha256(redacted),
+            'vendor': {'release': lock['release'], 'source_url': lock['source_url'],
+                       'archive_sha256': lock['archive_sha256'],
+                       'files': [{'member': member, 'size': len(data), 'sha256': assembler.sha256(data),
+                                  'offset': places[member]} for member, data in blobs.items()]}}
+    if assembler.assemble(redacted, plan, blobs) != image:
+        raise ValueError('Vendor-free image does not reassemble to the SD image')
+    return redacted, plan
+
+
 def prepare(work, output, tag, commit):
     validate_identity(tag, commit)
     if output.exists():
@@ -65,9 +106,14 @@ def prepare(work, output, tag, commit):
     if inventory['project_commit'] != commit:
         raise ValueError('Sources and requested release commit differ')
     checked_files(sources, inventory['files'])
+    # fetch-release.py records the vendor lock it verified the files against.
+    lock = json.loads((work / 'vendor/provenance.json').read_text())
+    redacted, plan = assembly_plan(work, image.read_bytes(), lock)
     output.mkdir(parents=True)
-    with image.open('rb') as src, lzma.open(output / 'e200-sd.img.xz', 'wb', preset=6) as dst:
-        shutil.copyfileobj(src, dst)
+    with lzma.open(output / 'e200-sd-novendor.img.xz', 'wb', preset=6) as dst:
+        dst.write(redacted)
+    (output / 'e200-sd-assembly.json').write_text(json.dumps(plan, indent=2) + '\n')
+    shutil.copy2(ASSEMBLER, output / 'e200-sd-assemble.py')
     with tarfile.open(output / 'source-materials.tar.gz', 'w:gz') as archive:
         archive.add(sources, arcname='source-materials')
     for source, name in [(package / 'build-manifest.json', 'build-manifest.json'),
@@ -78,13 +124,21 @@ def prepare(work, output, tag, commit):
 Source commit: `{commit}`. Use these steps only for a published release whose
 notes identify its exact-image hardware tests and distribution review.
 
-1. Download `e200-sd.img.xz` and `e200-sd.img.xz.sha256` from the same release.
-   Verify with `sha256sum -c e200-sd.img.xz.sha256` on Linux, or
-   `shasum -a 256 -c e200-sd.img.xz.sha256` on macOS.
-2. Write the image to the whole microSD card with an image-writing application
-   (decompress to `.img` first if needed). This erases the selected card.
-   Keep your original recovery card, insert the new card and boot the E200.
-3. Connect Ethernet and configure the PC on the same subnet, for example
+1. Download `e200-sd-novendor.img.xz`, `e200-sd-assembly.json`,
+   `e200-sd-assemble.py` and `SHA256SUMS` from the same release into one folder.
+   Verify them with `sha256sum -c --ignore-missing SHA256SUMS` on Linux, or
+   `shasum -a 256 -c --ignore-missing SHA256SUMS` on macOS.
+2. Run `python3 e200-sd-assemble.py` in that folder (Python 3.8 or newer).
+   It downloads the official MicroPhase v0.39 `e200.zip`, checks its SHA256,
+   adds MicroPhase's `BOOT.bin` and FPGA bitstream, and writes `e200-sd.img`.
+   It stops unless the result is byte-identical to the tested image
+   (SHA256 `{recorded['sha256']}`). Without Internet access, download
+   `e200.zip` yourself and pass `--vendor-zip e200.zip`.
+   These MicroPhase files are not redistributed by this project.
+3. Write `e200-sd.img` to the whole microSD card with an image-writing
+   application. This erases the selected card. Keep your original recovery
+   card, insert the new card and boot the E200.
+4. Connect Ethernet and configure the PC on the same subnet, for example
    `192.168.1.11/24`. The default board address is `192.168.1.10`;
    SSH uses `root` / `analog`, and the IIO service uses port 30431.
 
@@ -99,12 +153,16 @@ and QSPI flashing are outside this preview's qualification scope.
 Commit: `{commit}`. This exact image has not been hardware-qualified by this
 workflow. Historical lab-image results do not qualify this new build.
 
-Hardware tests, cold boot, runtime notices and vendor BOOT.BIN/FSBL/FPGA source
-and redistribution review remain to be completed before publication. The
-source collection is review material, not distribution clearance. Update these
+Hardware tests, cold boot and the runtime license and notice review remain to
+be completed before publication. MicroPhase's BOOT.bin (FSBL, U-Boot) and FPGA
+bitstream are not redistributed: users fetch them from MicroPhase. The source
+collection is review material, not distribution clearance. Update these
 notes with the exact image hash and completed checks before publishing.
 
 The SD image SHA256 before compression is `{recorded['sha256']}`.
+The attached `e200-sd-novendor.img.xz` is that image with MicroPhase's
+`BOOT.bin` and FPGA bitstream zeroed; `e200-sd-assemble.py` restores them from
+the official v0.39 archive and checks the result against this hash.
 `SHA256SUMS` covers the attached files; `source-materials.tar.gz` includes the
 collected source/configuration/notices inventory. QSPI byproducts are excluded.
 See `QUICKSTART.md` for the install flow after this draft is ready for publication.
@@ -112,10 +170,11 @@ See `QUICKSTART.md` for the install flow after this draft is ready for publicati
     (output / 'RELEASE.md').write_text(notes)
     status = {'tag': tag, 'source_commit': commit, 'status': 'DRAFT; REVIEW REQUIRED',
               'hardware_validated': False, 'redistribution_review_complete': False,
-              'image': recorded, 'source_inventory_sha256': digest(sources / 'inventory.json')}
+              'image': recorded, 'published_image': 'vendor-free; see e200-sd-assembly.json',
+              'source_inventory_sha256': digest(sources / 'inventory.json')}
     (output / 'release-manifest.json').write_text(json.dumps(status, indent=2) + '\n')
-    checksum = digest(output / 'e200-sd.img.xz') + '  e200-sd.img.xz\n'
-    (output / 'e200-sd.img.xz.sha256').write_text(checksum)
+    checksum = digest(output / 'e200-sd-novendor.img.xz') + '  e200-sd-novendor.img.xz\n'
+    (output / 'e200-sd-novendor.img.xz.sha256').write_text(checksum)
     assets = sorted(output.iterdir())
     if any(path.stat().st_size > MAX_ASSET_BYTES for path in assets):
         raise ValueError('A release asset exceeds the GitHub limit; split the source bundle before retrying')
