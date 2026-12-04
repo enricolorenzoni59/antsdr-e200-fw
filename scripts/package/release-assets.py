@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Prepare review-only SD release assets from one build and its source inventory."""
 import argparse
+import csv
 import hashlib
+import io
 import importlib.util
 import json
 import lzma
@@ -83,6 +85,106 @@ def assembly_plan(work, image, lock):
     return redacted, plan
 
 
+# License texts of shipped components that Buildroot legal-info does not cover:
+# (archive pattern, member inside the archive, destination in the notices bundle).
+NOTICE_MEMBERS = [
+    (r'kernel\.tar\.gz', 'kernel/COPYING', 'linux/COPYING'),
+    (r'kernel\.tar\.gz', 'kernel/LICENSES/preferred/GPL-2.0', 'linux/GPL-2.0'),
+    (r'kernel\.tar\.gz', 'kernel/LICENSES/exceptions/Linux-syscall-note', 'linux/Linux-syscall-note'),
+    (r'libiio-prepared\.tar\.gz', 'libiio-prepared/COPYING.txt', 'libiio-iiod/COPYING.txt'),
+    (r'libiio-prepared\.tar\.gz', 'libiio-prepared/COPYING_GPL.txt', 'libiio-iiod/COPYING_GPL.txt'),
+    (r'libiio-prepared\.tar\.gz', 'libiio-prepared/COPYING_MIT.txt', 'libiio-iiod/COPYING_MIT.txt'),
+    (r'libiio-prepared\.tar\.gz', 'libiio-prepared/deps/libini/LICENSE.txt', 'libiio-iiod/libini-LICENSE.txt'),
+    (r'project\.tar\.gz', 'project/LICENSE', 'e200-firmware/LICENSE'),
+    (r'project\.tar\.gz', 'project/LICENSING.md', 'e200-firmware/LICENSING.md'),
+    (r'buildroot-\d{4}\.\d{2}(\.\d+)?\.tar\.gz', '*/COPYING', 'buildroot-skeleton/COPYING'),
+    (r'arm-gnu-toolchain-src-snapshot-.*\.tar\.xz', 'glibc/COPYING.LIB', 'arm-toolchain-runtime/glibc/COPYING.LIB'),
+    (r'arm-gnu-toolchain-src-snapshot-.*\.tar\.xz', 'glibc/COPYING', 'arm-toolchain-runtime/glibc/COPYING'),
+    (r'arm-gnu-toolchain-src-snapshot-.*\.tar\.xz', 'glibc/LICENSES', 'arm-toolchain-runtime/glibc/LICENSES'),
+    (r'arm-gnu-toolchain-src-snapshot-.*\.tar\.xz', 'gcc/COPYING3', 'arm-toolchain-runtime/gcc/COPYING3'),
+    (r'arm-gnu-toolchain-src-snapshot-.*\.tar\.xz', 'gcc/COPYING.RUNTIME', 'arm-toolchain-runtime/gcc/COPYING.RUNTIME'),
+]
+NOTICE_OUTSIDE_BUILDROOT = [
+    ('Linux kernel and device tree', 'GPL-2.0 (file-level licenses in the source)',
+     'kernel.tar.gz, kernel.patch', 'linux/'),
+    ('libiio library and iiod with the E200 patches',
+     'library LGPL-2.1+; iiod and iio_* tools GPL-2.0+; some files MIT; libini LGPL-2.1; '
+     'GPL-3.0-or-later project helpers linked into iiod',
+     'libiio-prepared.tar.gz, libiio-upstream.*', 'libiio-iiod/, e200-firmware/'),
+    ('glibc, libgcc_s, libstdc++, libatomic, libgomp, libgfortran (Arm GNU Toolchain runtime)',
+     'glibc LGPL-2.1+ (details in LICENSES); GCC runtime GPL-3.0+ with the GCC Runtime Library Exception',
+     'arm-gnu-toolchain-src-snapshot-*.tar.xz', 'arm-toolchain-runtime/'),
+    ('Buildroot skeleton and init scripts', 'GPL-2.0+', 'buildroot-*.tar.gz', 'buildroot-skeleton/'),
+    ('E200 firmware scripts, self-test and configuration', 'GPL-3.0-or-later', 'project.tar.gz',
+     'e200-firmware/'),
+]
+NOTICE_README = """# Third-party notices for the E200 SD image
+
+The SD image distributes the components below. Each keeps its own license;
+the license texts are in this archive. The complete corresponding source,
+build configuration and scripts for every component are in
+`source-materials.tar.gz`, attached to the same release.
+
+MicroPhase's BOOT.bin (FSBL, U-Boot) and FPGA bitstream are not distributed
+with this release; `e200-sd-assemble.py` downloads them from MicroPhase.
+
+## Built by Buildroot
+
+{buildroot}
+
+## Built outside Buildroot or taken from the toolchain
+
+{outside}
+"""
+
+
+def archive_member(archive, member):
+    """Return one member's bytes; a leading '*/' matches the archive's top-level folder."""
+    with tarfile.open(archive) as tar:
+        for info in tar:
+            name = info.name[2:] if info.name.startswith('./') else info.name
+            top, _, rest = name.partition('/')
+            if info.isfile() and (name == member or (member.startswith('*/') and top and rest == member[2:])):
+                return tar.extractfile(info).read()
+    raise ValueError(f'{archive.name} has no {member}')
+
+
+def notices(sources):
+    """Return a tar.gz of the license texts of every shipped component, with a summary."""
+    files = {}
+    legal = sources / 'buildroot-legal-info'
+    for path in sorted((legal / 'licenses').rglob('*')):
+        if path.is_file():
+            files['buildroot-packages/' + path.relative_to(legal / 'licenses').as_posix()] = path.read_bytes()
+    files['arm-toolchain-runtime/arm-license.txt'] = (sources / 'arm-license.txt').read_bytes()
+    names = sorted(p.name for p in sources.iterdir() if p.is_file())
+    for pattern, member, target in NOTICE_MEMBERS:
+        matches = [n for n in names if re.fullmatch(pattern, n)]
+        if len(matches) != 1:
+            raise ValueError(f'Expected one source archive matching {pattern}; found {len(matches)}')
+        files[target] = archive_member(sources / matches[0], member)
+    rows = ['| Component | Version | License | Notices |', '| --- | --- | --- | --- |']
+    with (legal / 'manifest.csv').open(newline='') as manifest:
+        for row in csv.DictReader(manifest):
+            if row['PACKAGE'].startswith('toolchain-external'):
+                continue  # Its runtime is listed with the components outside Buildroot.
+            folder = f"buildroot-packages/{row['PACKAGE']}-{row['VERSION']}/"
+            if not any(name.startswith(folder) for name in files):
+                raise ValueError('No license text collected for ' + row['PACKAGE'])
+            rows.append(f"| {row['PACKAGE']} | {row['VERSION']} | {row['LICENSE']} | {folder} |")
+    outside = ['| Component | License | Source in source-materials.tar.gz | Notices |',
+               '| --- | --- | --- | --- |']
+    outside += [f'| {a} | {b} | {c} | {d} |' for a, b, c, d in NOTICE_OUTSIDE_BUILDROOT]
+    files['README.md'] = NOTICE_README.format(buildroot='\n'.join(rows), outside='\n'.join(outside)).encode()
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode='w:gz') as bundle:
+        for name, data in sorted(files.items()):
+            info = tarfile.TarInfo('third-party-notices/' + name)
+            info.size, info.mode = len(data), 0o644
+            bundle.addfile(info, io.BytesIO(data))
+    return buffer.getvalue()
+
+
 def prepare(work, output, tag, commit):
     validate_identity(tag, commit)
     if output.exists():
@@ -109,11 +211,13 @@ def prepare(work, output, tag, commit):
     # fetch-release.py records the vendor lock it verified the files against.
     lock = json.loads((work / 'vendor/provenance.json').read_text())
     redacted, plan = assembly_plan(work, image.read_bytes(), lock)
+    notice_bundle = notices(sources)
     output.mkdir(parents=True)
     with lzma.open(output / 'e200-sd-novendor.img.xz', 'wb', preset=6) as dst:
         dst.write(redacted)
     (output / 'e200-sd-assembly.json').write_text(json.dumps(plan, indent=2) + '\n')
     shutil.copy2(ASSEMBLER, output / 'e200-sd-assemble.py')
+    (output / 'THIRD-PARTY-NOTICES.tar.gz').write_bytes(notice_bundle)
     with tarfile.open(output / 'source-materials.tar.gz', 'w:gz') as archive:
         archive.add(sources, arcname='source-materials')
     for source, name in [(package / 'build-manifest.json', 'build-manifest.json'),
@@ -153,10 +257,11 @@ and QSPI flashing are outside this preview's qualification scope.
 Commit: `{commit}`. This exact image has not been hardware-qualified by this
 workflow. Historical lab-image results do not qualify this new build.
 
-Hardware tests, cold boot and the runtime license and notice review remain to
-be completed before publication. MicroPhase's BOOT.bin (FSBL, U-Boot) and FPGA
-bitstream are not redistributed: users fetch them from MicroPhase. The source
-collection is review material, not distribution clearance. Update these
+Record the hardware tests and cold boot of this exact image before publication.
+MicroPhase's BOOT.bin (FSBL, U-Boot) and FPGA bitstream are not redistributed:
+users fetch them from MicroPhase. `THIRD-PARTY-NOTICES.tar.gz` holds the
+license texts of every shipped component and a summary table; the
+corresponding source is in `source-materials.tar.gz`. Update these
 notes with the exact image hash and completed checks before publishing.
 
 The SD image SHA256 before compression is `{recorded['sha256']}`.

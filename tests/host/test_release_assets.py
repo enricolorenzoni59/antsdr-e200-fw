@@ -1,6 +1,7 @@
 """Exercise byte integrity and the draft-only upload boundary without GitHub writes."""
 import hashlib
 import importlib.util
+import io
 import json
 import lzma
 from pathlib import Path
@@ -52,10 +53,38 @@ def inputs(tmp_path):
     (work / 'package/build-manifest.json').write_text(json.dumps({'source_files': files}))
     source = work / 'package/source-materials'
     source.mkdir()
-    (source / 'project.tar.gz').write_bytes(b'source fixture')
-    (source / 'inventory.json').write_text(json.dumps({'project_commit': COMMIT,
-        'files': {'project.tar.gz': bundle.digest(source / 'project.tar.gz')}}))
+    write_sources(source)
+    (source / 'inventory.json').write_text(json.dumps({'project_commit': COMMIT, 'files': {
+        p.relative_to(source).as_posix(): bundle.digest(p) for p in sorted(source.rglob('*')) if p.is_file()}}))
     return work, tmp_path / 'assets', image
+
+
+def tar_with(path, members, mode='w:gz'):
+    with tarfile.open(path, mode) as archive:
+        for name, data in members.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+
+
+def write_sources(source):
+    """Minimal source materials with every license text the notices bundle needs."""
+    legal = source / 'buildroot-legal-info'
+    (legal / 'licenses/busybox-1.38.0').mkdir(parents=True)
+    (legal / 'licenses/busybox-1.38.0/LICENSE').write_text('busybox license')
+    (legal / 'manifest.csv').write_text('"PACKAGE","VERSION","LICENSE"\n'
+                                        '"toolchain-external-arm-arm","15.2.rel1","unknown"\n'
+                                        '"busybox","1.38.0","GPL-2.0"\n')
+    (source / 'arm-license.txt').write_text('arm notices')
+    tar_with(source / 'kernel.tar.gz', {f'kernel/{n}': n.encode() for n in
+             ('COPYING', 'LICENSES/preferred/GPL-2.0', 'LICENSES/exceptions/Linux-syscall-note')})
+    tar_with(source / 'libiio-prepared.tar.gz', {f'libiio-prepared/{n}': n.encode() for n in
+             ('COPYING.txt', 'COPYING_GPL.txt', 'COPYING_MIT.txt', 'deps/libini/LICENSE.txt')})
+    tar_with(source / 'project.tar.gz', {'project/LICENSE': b'GPL-3.0', 'project/LICENSING.md': b'scope'})
+    tar_with(source / 'buildroot-2026.08.2.tar.gz', {'buildroot-2026.08.2/COPYING': b'buildroot'})
+    tar_with(source / 'arm-gnu-toolchain-src-snapshot-15.2.rel1.tar.xz', {f'./{n}': n.encode() for n in
+             ('glibc/COPYING.LIB', 'glibc/COPYING', 'glibc/LICENSES', 'gcc/COPYING3', 'gcc/COPYING.RUNTIME')},
+             'w:xz')
 
 
 def test_complete_bundle_checksums_sources_and_draft_state(inputs):
@@ -75,7 +104,17 @@ def test_complete_bundle_checksums_sources_and_draft_state(inputs):
         expected, name = line.split('  ')
         assert bundle.digest(out / name) == expected
     with tarfile.open(out / 'source-materials.tar.gz') as archive:
-        assert archive.extractfile('source-materials/project.tar.gz').read() == b'source fixture'
+        project = archive.extractfile('source-materials/project.tar.gz').read()
+    assert project == (work / 'package/source-materials/project.tar.gz').read_bytes()
+    with tarfile.open(out / 'THIRD-PARTY-NOTICES.tar.gz') as archive:
+        names = set(archive.getnames())
+        readme = archive.extractfile('third-party-notices/README.md').read().decode()
+    assert {'third-party-notices/buildroot-packages/busybox-1.38.0/LICENSE',
+            'third-party-notices/libiio-iiod/COPYING_GPL.txt',
+            'third-party-notices/arm-toolchain-runtime/glibc/LICENSES',
+            'third-party-notices/arm-toolchain-runtime/gcc/COPYING.RUNTIME',
+            'third-party-notices/buildroot-skeleton/COPYING'} <= names
+    assert '| busybox | 1.38.0 | GPL-2.0 |' in readme and 'toolchain-external' not in readme
     status = json.loads((out / 'release-manifest.json').read_text())
     assert status['source_commit'] == COMMIT
     assert not status['hardware_validated'] and not status['redistribution_review_complete']
@@ -114,6 +153,7 @@ def test_mixed_or_tampered_inputs_fail_before_output(inputs, failure):
         p.write_text(json.dumps(q))
     with pytest.raises(ValueError):
         bundle.prepare(work, out, TAG, COMMIT)
+    assert not out.exists()
     assert not out.exists()
 
 
@@ -287,3 +327,22 @@ def test_verify_only_checks_an_existing_draft_without_writes(inputs, monkeypatch
         assert draft.verify('owner/repo', TAG, COMMIT)['draft']
     assert not any(c[:2] in {('release', 'create'), ('release', 'upload'), ('release', 'edit')}
                    for c in calls)
+
+
+@pytest.mark.parametrize('missing', ['package-license', 'glibc-notice', 'kernel-archive'])
+def test_missing_license_text_stops_the_release(inputs, missing):
+    work, out, _ = inputs
+    source = work / 'package/source-materials'
+    if missing == 'package-license':
+        (source / 'buildroot-legal-info/licenses/busybox-1.38.0/LICENSE').unlink()
+    elif missing == 'glibc-notice':
+        tar_with(source / 'arm-gnu-toolchain-src-snapshot-15.2.rel1.tar.xz',
+                 {'./gcc/COPYING3': b'x', './gcc/COPYING.RUNTIME': b'x'}, 'w:xz')
+    else:
+        (source / 'kernel.tar.gz').unlink()
+    (source / 'inventory.json').write_text(json.dumps({'project_commit': COMMIT, 'files': {
+        p.relative_to(source).as_posix(): bundle.digest(p) for p in sorted(source.rglob('*'))
+        if p.is_file() and p.name != 'inventory.json'}}))
+    with pytest.raises(ValueError):
+        bundle.prepare(work, out, TAG, COMMIT)
+    assert not out.exists()
