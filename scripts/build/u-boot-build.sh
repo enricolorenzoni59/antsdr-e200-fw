@@ -22,6 +22,11 @@ git -C "$source" archive HEAD | tar -x -C "$build"
 # U-Boot builds board/xilinx/zynq/<device tree>/ps7_init_gpl.c with its warning exceptions.
 mkdir -p "$build/board/xilinx/zynq/zynq-e200"
 cp "$board/ps7_init_gpl.c" "$board/ps7_init_gpl.h" "$build/board/xilinx/zynq/zynq-e200/"
+# The Vivado-generated file uses old-style declarations; U-Boot's exception only
+# drops -Wstrict-prototypes, not -Werror=strict-prototypes. Silence it for this
+# one file in the build copy; the committed source stays unmodified.
+printf '%s\n' 'CFLAGS_$(hw-platform-y)/ps7_init_gpl.o += -Wno-strict-prototypes' \
+    >> "$build/board/xilinx/zynq/Makefile"
 cp "$board/e200.env" "$build/board/xilinx/zynq/e200.env"
 cp "$board/zynq-e200.dts" "$build/arch/arm/dts/"
 
