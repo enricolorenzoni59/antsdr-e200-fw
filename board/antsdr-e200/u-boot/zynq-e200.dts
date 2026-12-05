@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * MicroPhase ANTSDR E200 (Zynq-7020 + AD9363), U-Boot device tree.
+ * Only what the boot loader uses: UART, SD, QSPI (read), I2C EEPROM and
+ * Ethernet. Linux gets its own device tree from the FIT image.
+ */
+/dts-v1/;
+#include "zynq-7000.dtsi"
+
+/ {
+	model = "MicroPhase ANTSDR E200";
+	compatible = "microphase,antsdr-e200", "xlnx,zynq-7000";
+
+	aliases {
+		serial0 = &uart0;
+		spi0 = &qspi;
+		mmc0 = &sdhci0;
+		ethernet0 = &gem0;
+		i2c0 = &i2c0;
+	};
+
+	memory@0 {
+		device_type = "memory";
+		reg = <0x0 0x20000000>;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+	};
+};
+
+&clkc {
+	ps-clk-frequency = <33333333>;
+};
+
+&uart0 {
+	bootph-all;
+	status = "okay";
+};
+
+&sdhci0 {
+	bootph-all;
+	status = "okay";
+};
+
+&qspi {
+	bootph-all;
+	status = "okay";
+	num-cs = <1>;
+
+	flash@0 {
+		compatible = "jedec,spi-nor";
+		reg = <0>;
+		spi-tx-bus-width = <1>;
+		spi-rx-bus-width = <4>;
+		spi-max-frequency = <50000000>;
+	};
+};
+
+&i2c0 {
+	status = "okay";
+	clock-frequency = <400000>;
+
+	eeprom@50 {
+		compatible = "atmel,24c256";
+		reg = <0x50>;
+	};
+};
+
+/*
+ * The GEM reaches the RTL8211F (MDIO address 1) through a GMII-to-RGMII core
+ * (MDIO address 8) in the FPGA, so Ethernet works only once the bitstream is
+ * loaded.
+ */
+&gem0 {
+	status = "okay";
+	phy-mode = "gmii";
+
+	mdio {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		ethernet_phy: ethernet-phy@1 {
+			reg = <1>;
+		};
+
+		gmii_to_rgmii: gmii-to-rgmii@8 {
+			compatible = "xlnx,gmii-to-rgmii-1.0";
+			reg = <8>;
+			phy-handle = <&ethernet_phy>;
+			phy-mode = "rgmii-id";
+		};
+	};
+};
