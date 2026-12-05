@@ -58,8 +58,11 @@ def verify_fit(data, expected):
     for role, image in {'kernel':'linux_kernel@1', 'fdt':'fdt@1', 'ramdisk':'ramdisk@1', 'fpga':'fpga@1'}.items():
         if props[('/configurations/config@0', role)] != image.encode() + b'\0':
             raise ValueError('Wrong FIT configuration reference')
-    if props.get(('/images/fpga@1', 'compatible')) != b'u-boot,fpga-legacy\0':
-        raise ValueError('FIT FPGA image must be marked as a full bitstream')
+    for role, image in {'kernel':'linux_kernel@1', 'fdt':'fdt@1', 'ramdisk':'ramdisk@1'}.items():
+        if props.get(('/configurations/config@1', role)) != image.encode() + b'\0':
+            raise ValueError('Wrong FIT configuration reference')
+    if ('/configurations/config@1', 'fpga') in props:
+        raise ValueError('FIT config@1 must not load the FPGA')
     if props[('/configurations', 'default')] != b'config@0\0':
         raise ValueError('Wrong FIT default')
 
@@ -119,9 +122,7 @@ def main():
         filename = name.replace('@', '-') + '.bin'; (source/filename).write_bytes(data)
         extra = ''
         if name == 'linux_kernel@1': extra = 'os = "linux"; load = <0x8000>; entry = <0x8000>;'
-        # Without compatible, current U-Boot loads the bitstream as partial: no PL reset and no
-        # level shifters. "u-boot,fpga-legacy" means a full bitstream for old and new U-Boot.
-        if name == 'fpga@1': extra = 'load = <0x0f000000>; compatible = "u-boot,fpga-legacy";'
+        if name == 'fpga@1': extra = 'load = <0x0f000000>;'
         if name == 'ramdisk@1': extra = 'os = "linux";'
         compression = 'gzip' if name == 'ramdisk@1' else 'none'
         nodes.append(f'''{name} {{ description = "E200 {image_types[name]}";
@@ -137,6 +138,8 @@ def main():
         config@0 { description = "E200 single RX development; boot untested";
             kernel = "linux_kernel@1"; fdt = "fdt@1";
             ramdisk = "ramdisk@1"; fpga = "fpga@1"; };
+        config@1 { description = "E200 without FPGA; U-Boot loads fpga@1 with fpga loadb first";
+            kernel = "linux_kernel@1"; fdt = "fdt@1"; ramdisk = "ramdisk@1"; };
     };
 };
 '''
@@ -153,8 +156,14 @@ def main():
     sd = out/'sd-files'; sd.mkdir()
     for name, data in boot_files.items(): (sd/name).write_bytes(data)
     (sd/'e200.itb').write_bytes(fit)
-    sdboot = ('if mmcinfo && fatload mmc 0:1 0x02080000 e200.itb; '
-              'then bootm 0x02080000#config@0; fi')
+    # bootm in U-Boot 2026.10 programs a FIT bitstream smaller than the device (ours is
+    # compressed) as partial: no PL reset and no post-configuration. fpga loadb always does
+    # a full load, so the SD U-Boot loads the bitstream itself and boots config@1. The QSPI
+    # recipe for the MicroPhase U-Boot keeps config@0.
+    sdboot = ('if mmcinfo && fatload mmc 0:1 0x02080000 e200.itb'
+              ' && imxtract 0x02080000 fpga@1 0x0f000000'
+              ' && fpga loadb 0 0x0f000000 ${filesize}; '
+              'then bootm 0x02080000#config@1; fi')
     sd_env = ('bootdelay=3\nbootargs=' + bootargs + '\n'
               'fdt_high=0x20000000\ninitrd_high=0x20000000\n'
               'e200_sdboot=' + sdboot + '\n'
