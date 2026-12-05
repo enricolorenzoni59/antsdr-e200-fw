@@ -75,7 +75,14 @@ bitstream comes only from the FIT.
 | Native TX 20 MS/s, 60 s | 19.88 MS/s, no underflow; gaps only in the first 35 ms |
 | Reboots | 10 of 10 automatic reboots from Linux: SPL banner, 512 MiB, login after 16 s, iiod running, 1 Gbit/s |
 
-Reboots from Linux reset the PS and rerun the boot ROM, SPL and DDR setup.
+| Native RX 23 / 24 MS/s, 10 min each | 22.983 / 23.983 MS/s, no overflow |
+| Legacy RX 23 MS/s, 10 min | 23.001 MS/s, no overflow |
+| Native TX 20 MS/s, 10 min | 19.988 MS/s, no underflow; gaps only in the first 35 ms |
+| Legacy TX 9.14 MS/s, 10 min | No gaps, no underflow |
+
+The 10-minute runs used the same script as the
+[2026-12-04 validation](validation-2026-12-04.md), one hour after a reboot, with
+the same results. Reboots from Linux reset the PS and rerun the boot ROM, SPL and DDR setup.
 Physical cold boots (power removed) are still to be done.
 
 ## FIT bitstream must be marked as full
