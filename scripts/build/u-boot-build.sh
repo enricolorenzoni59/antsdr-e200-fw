@@ -29,8 +29,16 @@ make -C "$build" -s CROSS_COMPILE="$cross" xilinx_zynq_virt_defconfig
 (cd "$build" && TMPDIR="$build" ./scripts/kconfig/merge_config.sh -m .config "$board/e200.config" >/dev/null)
 make -C "$build" -s CROSS_COMPILE="$cross" olddefconfig
 # Kconfig silently drops settings it cannot apply; insist on every line of the fragment.
+# A disabled option may also be absent when its dependencies are off.
 grep -E '^(CONFIG_|# CONFIG_)' "$board/e200.config" | while IFS= read -r line; do
-    grep -qxF "$line" "$build/.config" || { echo "Not applied: $line" >&2; exit 1; }
+    case $line in
+        '# '*)
+            option=${line#'# '}
+            option=${option%% *}
+            if grep -q "^$option=" "$build/.config"; then echo "Not disabled: $option" >&2; exit 1; fi ;;
+        *)
+            grep -qxF "$line" "$build/.config" || { echo "Not applied: $line" >&2; exit 1; } ;;
+    esac
 done
 make -C "$build" -s CROSS_COMPILE="$cross" -j"$jobs"
 
