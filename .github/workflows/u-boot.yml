@@ -1,0 +1,69 @@
+name: U-Boot
+
+# Builds the E200 U-Boot and SPL (issue #58) in the published kernel builder
+# image, exactly as `scripts/build/release.sh uboot` does. Outputs are kept as
+# a short-lived workflow artifact for board tests; they are not in the SD image.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - board/antsdr-e200/u-boot/**
+      - configs/u-boot.lock.json
+      - scripts/build/u-boot-build.sh
+      - .github/workflows/u-boot.yml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: u-boot-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Fetch the pinned U-Boot source
+        run: |
+          set -euo pipefail
+          repo=$(jq -r .repo configs/u-boot.lock.json)
+          commit=$(jq -r .commit configs/u-boot.lock.json)
+          git init -q "$RUNNER_TEMP/u-boot"
+          git -C "$RUNNER_TEMP/u-boot" fetch -q --depth=1 "$repo" "$commit"
+          git -C "$RUNNER_TEMP/u-boot" checkout -q --detach FETCH_HEAD
+      - name: Pull the kernel builder image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/e200-release-kernel:$(git rev-parse HEAD:containers)"
+          docker pull --quiet "$image"
+          echo "E200_IMAGE=$image" >> "$GITHUB_ENV"
+      - name: Build U-Boot and SPL
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/u-boot-out"
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp -e E200_JOBS=4 \
+            -v "$PWD:/project:ro" -v "$RUNNER_TEMP/u-boot:/u-boot:ro" -v "$RUNNER_TEMP/u-boot-out:/out" \
+            "$E200_IMAGE" sh /project/scripts/build/u-boot-build.sh /u-boot /out
+          {
+            echo '## E200 U-Boot'
+            echo '```'
+            cat "$RUNNER_TEMP/u-boot-out/SHA256SUMS"
+            ls -l "$RUNNER_TEMP/u-boot-out"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: e200-u-boot
+          retention-days: 30
+          path: ${{ runner.temp }}/u-boot-out

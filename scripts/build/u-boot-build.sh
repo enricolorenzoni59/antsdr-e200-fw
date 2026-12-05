@@ -1,0 +1,42 @@
+#!/bin/sh
+# Build U-Boot and SPL (boot.bin) for the E200 from a pinned source tree.
+# Usage: u-boot-build.sh SOURCE OUTPUT   (CROSS_COMPILE from E200_CROSS_COMPILE)
+# SOURCE is a clean checkout at the commit in configs/u-boot.lock.json; it is
+# copied, never modified. Writes boot.bin, u-boot.img, u-boot.bin, u-boot.elf,
+# config and SHA256SUMS to OUTPUT.
+set -eu
+project=$(cd -- "$(dirname -- "$0")/../.." && pwd)
+source=$1
+output=$2
+board=$project/board/antsdr-e200/u-boot
+cross=${E200_CROSS_COMPILE:?set E200_CROSS_COMPILE}
+jobs=${E200_JOBS:-2}
+expected=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["commit"])' "$project/configs/u-boot.lock.json")
+actual=$(git -C "$source" rev-parse HEAD)
+[ "$actual" = "$expected" ] || { echo "U-Boot source is $actual, expected $expected" >&2; exit 1; }
+git -C "$source" diff --quiet HEAD || { echo 'U-Boot source tree has local changes' >&2; exit 1; }
+
+build=$(mktemp -d)
+trap 'rm -rf "$build"' EXIT
+git -C "$source" archive HEAD | tar -x -C "$build"
+mkdir -p "$build/board/xilinx/zynq/e200"
+cp "$board/ps7_init_gpl.c" "$board/ps7_init_gpl.h" "$board/e200.env" "$build/board/xilinx/zynq/e200/"
+cp "$board/zynq-e200.dts" "$build/arch/arm/dts/"
+
+export SOURCE_DATE_EPOCH=$(git -C "$source" log -1 --format=%ct)
+export KBUILD_BUILD_USER=e200-builder KBUILD_BUILD_HOST=reproducible
+make -C "$build" -s CROSS_COMPILE="$cross" xilinx_zynq_virt_defconfig
+"$build/scripts/kconfig/merge_config.sh" -m -O "$build" "$build/.config" "$board/e200.config" >/dev/null
+make -C "$build" -s CROSS_COMPILE="$cross" olddefconfig
+# Kconfig silently drops settings it cannot apply; insist on every line of the fragment.
+grep -E '^(CONFIG_|# CONFIG_)' "$board/e200.config" | while IFS= read -r line; do
+    grep -qxF "$line" "$build/.config" || { echo "Not applied: $line" >&2; exit 1; }
+done
+make -C "$build" -s CROSS_COMPILE="$cross" -j"$jobs"
+
+mkdir -p "$output"
+cp "$build/spl/boot.bin" "$build/u-boot.img" "$build/u-boot.bin" "$build/u-boot.elf" "$output/"
+cp "$build/.config" "$output/config"
+(cd "$output" && sha256sum boot.bin u-boot.img u-boot.bin u-boot.elf config > SHA256SUMS 2>/dev/null \
+    || shasum -a 256 boot.bin u-boot.img u-boot.bin u-boot.elf config > SHA256SUMS)
+cat "$output/SHA256SUMS"

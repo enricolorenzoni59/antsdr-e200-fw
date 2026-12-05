@@ -3,7 +3,7 @@
 set -euo pipefail
 project=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 stage=${1:-all}
-case "$stage" in all|images|fetch|kernel|userspace|iiod|package|test|sources) ;; *) echo 'Expected all|images|fetch|kernel|userspace|iiod|package|test|sources' >&2; exit 2;; esac
+case "$stage" in all|images|fetch|kernel|uboot|userspace|iiod|package|test|sources) ;; *) echo 'Expected all|images|fetch|kernel|uboot|userspace|iiod|package|test|sources' >&2; exit 2;; esac
 [[ $(uname -s) == Linux && $(uname -m) == x86_64 && $(id -u) != 0 ]] || {
     echo 'Use a non-root user on Linux x86-64 with Docker.' >&2; exit 1;
 }
@@ -89,6 +89,11 @@ if step kernel; then
         python3 /project/scripts/build/modernization-kernel.py
     container e200-release-kernel --network none -v "$work/next:/next" \
         -e E200_BUILD_ROOT=/next/kernel612 -- sh /project/scripts/build/edge-kernel-in-container.sh
+fi
+# U-Boot and SPL (issue #58): built and kept in next/u-boot-out; not in the SD image yet.
+if step uboot; then
+    container e200-release-kernel --network none -v "$work/next:/next" -- \
+        sh /project/scripts/build/u-boot-build.sh /next/u-boot /next/u-boot-out
 fi
 if step userspace; then
     container e200-release-userspace -v "$work/baseline:/work" -- \

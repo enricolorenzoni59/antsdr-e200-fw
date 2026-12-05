@@ -1,0 +1,8 @@
+{
+  "repo": "https://github.com/u-boot/u-boot.git",
+  "tag": "v2026.10",
+  "commit": "5508406582f6f7120dce0c4b3059819a41788db2",
+  "defconfig": "xilinx_zynq_virt_defconfig",
+  "board": "board/antsdr-e200/u-boot",
+  "note": "Upstream release; replaces MicroPhase's FSBL and U-Boot 2016.07 (issue #58). Not used by the SD image yet."
+}
