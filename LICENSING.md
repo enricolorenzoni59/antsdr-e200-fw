@@ -27,6 +27,9 @@ In particular:
   independently distributed libiio shared library keeps its upstream license.
 - Original helper files added by the experimental libiio patch carry explicit
   GPL-3.0-or-later notices. The patch's upstream context retains its own license.
+- `board/antsdr-e200/u-boot/ps7_init_gpl.c` and `.h` are Vivado-generated
+  Xilinx files under GPL-2.0-or-later, taken unmodified from the E200 hardware
+  description in MicroPhase's v0.39 archive (provenance in `ps7_init.json`).
 - Vendor BOOT.BIN, FSBL, FPGA artifacts, AMD tools and downloaded dependencies
   are not granted new redistribution permissions by this project's license.
 
