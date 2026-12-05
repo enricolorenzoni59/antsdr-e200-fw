@@ -19,10 +19,11 @@ prompt. Nothing was written to QSPI or to the SD card.
    the FIT** (`fpga@1`, the same `system_top.bit`), then starts Linux.
 
 The bitstream in `BOOT.bin` is therefore replaced by the one in the FIT before
-Linux starts. Open question for the new chain: whether U-Boot needs the FPGA
-for anything before `bootm` (Ethernet uses the PS GEM with an RTL8211F PHY over
-RGMII; this needs checking on the board before dropping the bitstream from
-`BOOT.bin`).
+Linux starts. Ethernet depends on the FPGA: the GEM reaches the RTL8211F
+(MDIO address 1) through a Xilinx GMII-to-RGMII core (MDIO address 8) in the
+programmable logic. A boot chain without a bitstream in `BOOT.bin` therefore has
+no Ethernet in U-Boot until it programs the FPGA; booting from the SD card does
+not need it.
 
 ## Changes U-Boot makes to our device tree
 
@@ -47,6 +48,9 @@ the generic Xilinx default compiled into U-Boot, not a per-board address. Other
 E200 boards with this firmware probably use the same MAC address. The new boot
 chain must give Linux the same address (for example `ethaddr` in its default
 environment); a unique address per board is a separate question.
+
+The I2C EEPROM (24C256 at `0x50`) holds no MAC address: its first 256 bytes are
+erased (`0xff`) except `E200  v1` at offset `0x64`.
 
 ## Hardware as seen by U-Boot and Linux
 
