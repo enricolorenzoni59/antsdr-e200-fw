@@ -51,6 +51,8 @@ def main():
                         '--destination', str(a.work / 'baseline' / ('modern-' + component))], check=True)
     checkout(a.work / 'bash/modern-buildroot', modern['buildroot']['repo'], modern['buildroot']['commit'])
     checkout(a.work / 'next/libiio-1.0', modern['libiio']['repo'], modern['libiio']['commit'])
+    uboot = json.loads((ROOT / 'configs/u-boot.lock.json').read_text())
+    checkout(a.work / 'next/u-boot', uboot['repo'], uboot['commit'])
     output = a.work / 'vendor'
     output.mkdir(exist_ok=True)
     lock = json.loads((ROOT / 'configs/vendor-v039-artifacts.json').read_text())
