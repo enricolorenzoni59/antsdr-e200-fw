@@ -6,13 +6,17 @@ name: U-Boot
 on:
   push:
     branches: [main]
-    paths: &paths
+    paths:
       - board/antsdr-e200/u-boot/**
       - configs/u-boot.lock.json
       - scripts/build/u-boot-build.sh
       - .github/workflows/u-boot.yml
   pull_request:
-    paths: *paths
+    paths:
+      - board/antsdr-e200/u-boot/**
+      - configs/u-boot.lock.json
+      - scripts/build/u-boot-build.sh
+      - .github/workflows/u-boot.yml
   workflow_dispatch:
 
 permissions:

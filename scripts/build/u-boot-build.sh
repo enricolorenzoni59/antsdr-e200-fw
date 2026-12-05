@@ -26,7 +26,7 @@ cp "$board/zynq-e200.dts" "$build/arch/arm/dts/"
 export SOURCE_DATE_EPOCH=$(git -C "$source" log -1 --format=%ct)
 export KBUILD_BUILD_USER=e200-builder KBUILD_BUILD_HOST=reproducible
 make -C "$build" -s CROSS_COMPILE="$cross" xilinx_zynq_virt_defconfig
-"$build/scripts/kconfig/merge_config.sh" -m -O "$build" "$build/.config" "$board/e200.config" >/dev/null
+(cd "$build" && TMPDIR="$build" ./scripts/kconfig/merge_config.sh -m .config "$board/e200.config" >/dev/null)
 make -C "$build" -s CROSS_COMPILE="$cross" olddefconfig
 # Kconfig silently drops settings it cannot apply; insist on every line of the fragment.
 grep -E '^(CONFIG_|# CONFIG_)' "$board/e200.config" | while IFS= read -r line; do
