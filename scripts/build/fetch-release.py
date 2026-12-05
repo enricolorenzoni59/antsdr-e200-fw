@@ -27,7 +27,8 @@ def vendor_files(archive, output, lock):
         digest = hashlib.file_digest(stream, 'sha256').hexdigest()
     if digest != lock['archive_sha256']:
         raise ValueError('Vendor archive SHA256 mismatch')
-    wanted = {'build_sdimg/BOOT.bin': 'BOOT.BIN', 'build/system_top.bit': 'system_top.bit'}
+    # Only the FPGA bitstream: the boot loader is our U-Boot SPL (issue #58).
+    wanted = {'build/system_top.bit': 'system_top.bit'}
     records = {entry['path']: entry for entry in lock['files']}
     with zipfile.ZipFile(archive) as z:
         for name, target in wanted.items():

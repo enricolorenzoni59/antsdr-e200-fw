@@ -85,6 +85,7 @@ def main():
         'buildroot-sdk14-recipes': work / 'baseline/modern-buildroot',
         'br2-external': work / 'bash/modern-br2-external',
         'libiio-upstream': work / 'next/libiio-1.0',
+        'u-boot': work / 'next/u-boot',
     }
     revisions = {}
     for name, source in sources.items():
@@ -112,13 +113,14 @@ def main():
         'sdk14.config': work / 'baseline/edge-userspace-output/.config',
         'rootfs.config': work / 'bash/edge-userspace-output/.config',
         'iiod-cmake.txt': work / 'perf/libiio1-build/CMakeCache.txt',
+        'u-boot.config': work / 'next/u-boot-out/config',
     }.items():
         shutil.copy2(path, config / name)
     report = {'status': 'SOFTWARE SOURCE MATERIALS COLLECTED; NOT BINARY RELEASE CLEARANCE',
               'project_commit': project_commit,
               'source_revisions': revisions, 'arm_sources': arm_source,
               'remaining': ['Review the actual target runtime license inventory',
-                            'Collect/reconcile vendor BOOT.BIN, FSBL and FPGA corresponding sources/notices',
+                            'Collect/reconcile the vendor FPGA bitstream sources/notices',
                             'Qualify the exact SD artifact on hardware'],
               'files': {str(path.relative_to(output)): digest(path)
                         for path in sorted(output.rglob('*')) if path.is_file()}}

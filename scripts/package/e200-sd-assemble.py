@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Complete the E200 microSD image with the official MicroPhase boot files.
+"""Complete the E200 microSD image with MicroPhase's FPGA bitstream.
 
-The published image omits MicroPhase's BOOT.bin and FPGA bitstream: their
-bytes are zeroed. This script takes them from the official MicroPhase v0.39
-archive (downloaded, or given with --vendor-zip), checks every SHA256 and
-writes them back. The result must match the hardware-tested image exactly.
+The published image omits MicroPhase's FPGA bitstream: its bytes are zeroed.
+This script takes it from the official MicroPhase v0.39 archive (downloaded,
+or given with --vendor-zip), checks every SHA256 and writes it back. The
+result must match the hardware-tested image exactly.
 
 Usage:
   python3 e200-sd-assemble.py [--vendor-zip e200.zip] [--output e200-sd.img]

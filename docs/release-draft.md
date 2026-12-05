@@ -44,8 +44,8 @@ The draft contains `e200-sd-novendor.img.xz`, its companion `.sha256`,
 byproducts, build logs and unrelated workspace files are excluded. Only metadata
 is uploaded as an Actions artifact.
 
-MicroPhase's `BOOT.bin` (FSBL, FPGA configuration and U-Boot) and FPGA
-bitstream are not redistributed. Preparation finds each of them exactly once
+`BOOT.bin` is this project's U-Boot SPL. MicroPhase's FPGA bitstream is not
+redistributed. Preparation finds it exactly once
 in the built SD image, zeroes those bytes and records their offsets, sizes and
 SHA256 in `e200-sd-assembly.json`. It then reassembles the image from the
 vendor files and refuses to continue unless the result is byte-identical to
@@ -102,7 +102,7 @@ Each new build starts with `hardware_validated: false` and distribution review
 incomplete, even if a previous image was tested. Complete the exact-image checks,
 including cold boot and the documented SSH/RX limits, and update the release
 notes with the image hash and qualification record. Reconcile runtime notices
-and the vendor BOOT.BIN/FSBL/FPGA sources/permissions described in the
+and the vendor FPGA sources/permissions described in the
 [licensing audit](licensing.md). The software-source collector is review material,
 not complete vendor clearance. Publication is a separate maintainer action.
 

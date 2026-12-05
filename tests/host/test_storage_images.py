@@ -70,4 +70,20 @@ class StorageImageTests(unittest.TestCase):
             mod.verify_fit(b'fake', {'fpga@1': payload})
 
 
+    def test_only_the_pinned_u_boot_build_is_packaged(self):
+        import json, tempfile
+        pins = json.loads((path.parents[2] / 'configs/u-boot.lock.json').read_text())['outputs']
+        self.assertEqual(set(pins), {'boot.bin', 'u-boot.img'})
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / 'boot.bin').write_bytes(b'unpinned spl')
+            (folder / 'u-boot.img').write_bytes(b'unpinned u-boot')
+            with self.assertRaisesRegex(ValueError, 'boot.bin does not match'):
+                mod.u_boot_files(folder)
+            with patch.object(mod.ram, 'sha', side_effect=lambda data: {
+                    b'unpinned spl': pins['boot.bin'], b'unpinned u-boot': pins['u-boot.img']}[data]):
+                files = mod.u_boot_files(folder)
+            self.assertEqual(files, {'BOOT.bin': b'unpinned spl', 'u-boot.img': b'unpinned u-boot'})
+
+
 if __name__ == '__main__': unittest.main()

@@ -4,5 +4,10 @@
   "commit": "5508406582f6f7120dce0c4b3059819a41788db2",
   "defconfig": "xilinx_zynq_virt_defconfig",
   "board": "board/antsdr-e200/u-boot",
-  "note": "Upstream release; replaces MicroPhase's FSBL and U-Boot 2016.07 (issue #58). Not used by the SD image yet."
+  "note": "Upstream release; replaces MicroPhase's FSBL and U-Boot 2016.07 (issue #58).",
+  "outputs": {
+    "boot.bin": "a492eb28c1d3f535ae7447aa495b85cf2962d446893af92ec10a90ac03d98767",
+    "u-boot.img": "9153d36e2924efc5cfbfa67f417fbba4fe096714910eda5e7f44cb3c45b29d40"
+  },
+  "outputs_note": "SHA256 of the reproducible build in the kernel builder image; the SD image accepts only these. Update after any change to the U-Boot inputs."
 }
