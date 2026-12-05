@@ -83,13 +83,21 @@ The 10-minute runs used the same script as the
 [2026-12-04 validation](validation-2026-12-04.md) and gave the same results. Reboots from Linux reset the PS and rerun the boot ROM, SPL and DDR setup.
 Physical cold boots (power removed) are still to be done.
 
-## FIT bitstream must be marked as full
+## The SD U-Boot loads the bitstream with `fpga loadb`
 
-U-Boot programs the FIT bitstream as a **partial** bitstream because the FIT
-`fpga@1` node has no `compatible` property. It then neither resets the PL nor
-enables the PS–PL level shifters (`post config was not run`). This works today
-only because the MicroPhase FSBL has already loaded the full bitstream from
-`BOOT.bin`. Before booting with our SPL, which loads no bitstream, the FIT needs
-`compatible = "u-boot,fpga-legacy"` on the FPGA image, which the MicroPhase
-U-Boot also loads as full ([#62](https://github.com/enricolorenzoni59/antsdr-e200-fw/pull/62)).
-Until then the test card programs the FPGA in full mode before `bootm`.
+`bootm` in U-Boot 2026.10 programs a FIT bitstream as a **partial** bitstream
+whenever it is smaller than the device. On Zynq that is the only test
+(`fpga_is_partial_data()` compares the length with the xc7z020 size). Our
+`system_top.bit` is compressed: 2.4 MB against 4.0 MB. A partial load neither
+resets the PL nor runs the post-configuration (`post config was not run`).
+`compatible = "u-boot,fpga-legacy"` does not help here: only SPL FIT loading
+and the ZynqMP driver read it, not `bootm` on Zynq. #62 tried this; the
+candidate image still showed `Programming partial bitstream`.
+
+`fpga loadb` always does a full load. The SD `uEnv.txt` therefore extracts
+`fpga@1` with `imxtract`, loads it with `fpga loadb`, and boots `config@1`, a
+FIT configuration with the same kernel, ramdisk and device tree but no FPGA.
+`config@0`, which keeps the FPGA, stays the default for the MicroPhase U-Boot
+in the QSPI recipe. The test card in steps 6–7 already loaded the FPGA with
+`fpga loadb`, but it booted `config@0`, so `bootm` then loaded it again as
+partial.
