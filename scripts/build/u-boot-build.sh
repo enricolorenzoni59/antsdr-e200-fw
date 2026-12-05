@@ -19,8 +19,9 @@ git -C "$source" diff --quiet HEAD || { echo 'U-Boot source tree has local chang
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
 git -C "$source" archive HEAD | tar -x -C "$build"
-mkdir -p "$build/board/xilinx/zynq/e200"
-cp "$board/ps7_init_gpl.c" "$board/ps7_init_gpl.h" "$build/board/xilinx/zynq/e200/"
+# U-Boot builds board/xilinx/zynq/<device tree>/ps7_init_gpl.c with its warning exceptions.
+mkdir -p "$build/board/xilinx/zynq/zynq-e200"
+cp "$board/ps7_init_gpl.c" "$board/ps7_init_gpl.h" "$build/board/xilinx/zynq/zynq-e200/"
 cp "$board/e200.env" "$build/board/xilinx/zynq/e200.env"
 cp "$board/zynq-e200.dts" "$build/arch/arm/dts/"
 
