@@ -53,12 +53,38 @@ With `u-boot.bin` SHA256 `1137fa45…` from the build without them, on image `58
 | Native RX 24 MS/s, 60 s | 23.83 MS/s after 1 s, no overflow |
 | Native TX 20 MS/s, 60 s | 19.88 MS/s, no underflow; gaps only in the first 35 ms, as before |
 
-## Needed before the SPL steps
+## Steps 6 and 7: our SPL in place of the FSBL (2026-12-05)
+
+The experiment card in the board (previously image `5815b7e0…`) was written in
+the board and read back as test image `a7309cad…`: image `5815b7e0…` with three
+FAT files changed. `BOOT.bin` is our SPL (`boot.bin` SHA256 `a492eb28…`,
+130800 bytes) instead of MicroPhase's, `u-boot.img` (`9153d36e…`) is added, and
+`uEnv.txt` runs `imxtract` and `fpga loadb` to program the FIT bitstream in
+full before `bootm` (see below). No MicroPhase file is in `BOOT.bin`; the
+bitstream comes only from the FIT.
+
+| Check | Result |
+| --- | --- |
+| SPL | `U-Boot SPL 2026.10`, silicon v3, boots U-Boot from MMC1 |
+| U-Boot | 512 MiB, 666 MHz CPU, 533 MHz DDR; no Ethernet before the FPGA is loaded (expected) |
+| Memory test | `mtest 0x00100000 0x1d000000 0 1` (463 MiB, alternative test): 0 errors |
+| FPGA | Full load by `fpga loadb`; in Linux `LVL_SHFTR_EN=0xF`, `FPGA_RST_CTRL=0` |
+| Device tree, PS clocks | Same as step 5: FIT DTB plus MAC and initrd; clocks identical to the baseline |
+| Linux | Self-test PASS; Ethernet 1000/full; `dmesg` only the known messages |
+| Native RX 24 MS/s, 60 s | 23.83 MS/s after 1 s, no overflow |
+| Native TX 20 MS/s, 60 s | 19.88 MS/s, no underflow; gaps only in the first 35 ms |
+| Reboots | 10 of 10 automatic reboots from Linux: SPL banner, 512 MiB, login after 16 s, iiod running, 1 Gbit/s |
+
+Reboots from Linux reset the PS and rerun the boot ROM, SPL and DDR setup.
+Physical cold boots (power removed) are still to be done.
+
+## FIT bitstream must be marked as full
 
 U-Boot programs the FIT bitstream as a **partial** bitstream because the FIT
 `fpga@1` node has no `compatible` property. It then neither resets the PL nor
 enables the PS–PL level shifters (`post config was not run`). This works today
 only because the MicroPhase FSBL has already loaded the full bitstream from
 `BOOT.bin`. Before booting with our SPL, which loads no bitstream, the FIT needs
-`compatible = "u-boot,fpga-legacy"` on the FPGA image (ignored by the old
-U-Boot), or the test card must program the FPGA in full mode before `bootm`.
+`compatible = "u-boot,fpga-legacy"` on the FPGA image, which the MicroPhase
+U-Boot also loads as full ([#62](https://github.com/enricolorenzoni59/antsdr-e200-fw/pull/62)).
+Until then the test card programs the FPGA in full mode before `bootm`.
