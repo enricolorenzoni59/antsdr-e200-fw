@@ -34,6 +34,18 @@ def partition_payload(fit):
     return fit + b'\xff' * (FLASH_CAPACITY - len(fit))
 
 
+def u_boot_files(folder):
+    """Return {SD file name: bytes} for SPL and U-Boot, refusing any unpinned build."""
+    pins = json.loads((ROOT / 'configs/u-boot.lock.json').read_text())['outputs']
+    files = {}
+    for source, target in (('boot.bin', 'BOOT.bin'), ('u-boot.img', 'u-boot.img')):
+        data = (folder / source).read_bytes()
+        if ram.sha(data) != pins[source]:
+            raise ValueError(f'{source} does not match configs/u-boot.lock.json')
+        files[target] = data
+    return files
+
+
 def verify_fit(data, expected):
     _, props, _ = ram.fdt_properties(data)
     for name, payload in expected.items():
@@ -46,13 +58,18 @@ def verify_fit(data, expected):
     for role, image in {'kernel':'linux_kernel@1', 'fdt':'fdt@1', 'ramdisk':'ramdisk@1', 'fpga':'fpga@1'}.items():
         if props[('/configurations/config@0', role)] != image.encode() + b'\0':
             raise ValueError('Wrong FIT configuration reference')
+    for role, image in {'kernel':'linux_kernel@1', 'fdt':'fdt@1', 'ramdisk':'ramdisk@1'}.items():
+        if props.get(('/configurations/config@1', role)) != image.encode() + b'\0':
+            raise ValueError('Wrong FIT configuration reference')
+    if ('/configurations/config@1', 'fpga') in props:
+        raise ValueError('FIT config@1 must not load the FPGA')
     if props[('/configurations', 'default')] != b'config@0\0':
         raise ValueError('Wrong FIT default')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('ram-package', 'boot-bin', 'tools', 'dtc', 'output'):
+    for name in ('ram-package', 'u-boot', 'tools', 'dtc', 'output'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--profile', choices=('standard', 'iq24'), default='standard')
     parser.add_argument('--input-manifest', type=Path,
@@ -67,15 +84,8 @@ def main():
         raise ValueError('Input manifest must identify exactly the four RAM package artifacts')
     inputs = {name: ram.checked_file(args.ram_package/name, info['sha256'])
               for name, info in recorded['artifacts'].items()}
-    # The historical lab build and official v0.39 BOOT.BIN have distinct hashes.
-    # Public builds fetch the official artifact; neither implies boot qualification.
-    boot = args.boot_bin.read_bytes()
-    boot_hash = ram.sha(boot)
-    if boot_hash not in {
-        'b8dc0281906ac27e371d21359e5071e0db058d877acc91ca2e6f8756c8d521eb',
-        'd3b30bc1bdda7872d05b976e7ec2841a40287a85272003bee1bf7d4fdae8ccb0',
-    }:
-        raise ValueError('Unknown E200 BOOT.BIN; review its provenance before use')
+    # Our U-Boot SPL (as BOOT.bin) and U-Boot, built reproducibly from configs/u-boot.lock.json.
+    boot_files = u_boot_files(args.u_boot)
     kernel_header = ram.uimage(inputs['uImage'], 2)
     ram.uimage(inputs['rootfs.cpio.uboot'], 3)
     out = args.output; out.mkdir(parents=True)
@@ -128,6 +138,8 @@ def main():
         config@0 { description = "E200 single RX development; boot untested";
             kernel = "linux_kernel@1"; fdt = "fdt@1";
             ramdisk = "ramdisk@1"; fpga = "fpga@1"; };
+        config@1 { description = "E200 without FPGA; U-Boot loads fpga@1 with fpga loadb first";
+            kernel = "linux_kernel@1"; fdt = "fdt@1"; ramdisk = "ramdisk@1"; };
     };
 };
 '''
@@ -142,9 +154,16 @@ def main():
         raise ValueError('Bad QSPI padding')
     run([args.tools/'dumpimage', '-l', out/'e200-qspi.itb'], 'fit-inspection.log')
     sd = out/'sd-files'; sd.mkdir()
-    (sd/'BOOT.bin').write_bytes(boot); (sd/'e200.itb').write_bytes(fit)
-    sdboot = ('if mmcinfo && fatload mmc 0:1 0x02080000 e200.itb; '
-              'then bootm 0x02080000#config@0; fi')
+    for name, data in boot_files.items(): (sd/name).write_bytes(data)
+    (sd/'e200.itb').write_bytes(fit)
+    # bootm in U-Boot 2026.10 programs a FIT bitstream smaller than the device (ours is
+    # compressed) as partial: no PL reset and no post-configuration. fpga loadb always does
+    # a full load, so the SD U-Boot loads the bitstream itself and boots config@1. The QSPI
+    # recipe for the MicroPhase U-Boot keeps config@0.
+    sdboot = ('if mmcinfo && fatload mmc 0:1 0x02080000 e200.itb'
+              ' && imxtract 0x02080000 fpga@1 0x0f000000'
+              ' && fpga loadb 0 0x0f000000 ${filesize}; '
+              'then bootm 0x02080000#config@1; fi')
     sd_env = ('bootdelay=3\nbootargs=' + bootargs + '\n'
               'fdt_high=0x20000000\ninitrd_high=0x20000000\n'
               'e200_sdboot=' + sdboot + '\n'
@@ -163,7 +182,7 @@ def main():
             if forbidden in commands: raise ValueError('Unexpected persistent operation')
     genconfig = '''image boot.vfat {
   vfat { extraargs = "-F 32 -i 45323030 -n E200BOOT"
-    files = { "BOOT.bin", "e200.itb", "uEnv.txt" }
+    files = { "BOOT.bin", "u-boot.img", "e200.itb", "uEnv.txt" }
   }
   size = 128M
 }
@@ -185,7 +204,7 @@ image e200-sd.img {
     if (start, sectors) != (2048, 128*1024*1024//512) or disk.stat().st_size < (start+sectors)*512:
         raise ValueError('Invalid SD partition bounds')
     extracted = evidence/'fat-readback'; extracted.mkdir()
-    for name in ('BOOT.bin', 'e200.itb', 'uEnv.txt'):
+    for name in ('BOOT.bin', 'u-boot.img', 'e200.itb', 'uEnv.txt'):
         run([args.tools/'mcopy', '-i', str(disk)+'@@1048576', '::/'+name, extracted/name], 'readback-'+name+'.log')
         if (extracted/name).read_bytes() != (sd/name).read_bytes():
             raise ValueError('SD readback mismatch: ' + name)
@@ -205,7 +224,8 @@ image e200-sd.img {
                 'fit_bytes':len(fit),'preserve_range':'0x000000-0x1fffff',
                 'boot_recipe':'qspi-boot.env; requires live review/import; not automatically installed'},
         'sd':{'partition_start_sector':start,'partition_sectors':sectors,'partition_type':'FAT32 LBA',
-              'boot_bin_sha256':boot_hash,'boot_bin_status':'pinned E200 boot artifact; this image boot untested'},
+              'boot_bin_sha256':ram.sha(boot_files['BOOT.bin']),'u_boot_img_sha256':ram.sha(boot_files['u-boot.img']),
+              'boot_bin_status':'U-Boot SPL 2026.10 built from configs/u-boot.lock.json; this image boot untested'},
         'inputs':{name:ram.sha(data) for name,data in inputs.items()},
         'input_manifest_sha256':ram.sha(args.input_manifest.read_bytes()),
         'input_profile':recorded.get('profile', 'unspecified experimental inputs'),
