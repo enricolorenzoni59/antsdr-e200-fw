@@ -45,27 +45,29 @@ class StorageImageTests(unittest.TestCase):
                 mod.verify_fit(b'fake',{'linux_kernel@1':payload})
 
 
-    def fit_props(self, fpga_compatible):
+    def fit_props(self, config1_fpga=False):
         payload = b'bits'
         props = {('/images/fpga@1', 'data'): payload,
                  ('/images/fpga@1/hash@1', 'algo'): b'sha256\0',
                  ('/images/fpga@1/hash@1', 'value'): bytes.fromhex(mod.ram.sha(payload)),
                  ('/configurations', 'default'): b'config@0\0'}
-        for role, image in {'kernel': 'linux_kernel@1', 'fdt': 'fdt@1',
-                            'ramdisk': 'ramdisk@1', 'fpga': 'fpga@1'}.items():
+        roles = {'kernel': 'linux_kernel@1', 'fdt': 'fdt@1', 'ramdisk': 'ramdisk@1'}
+        for role, image in dict(roles, fpga='fpga@1').items():
             props[('/configurations/config@0', role)] = image.encode() + b'\0'
-        if fpga_compatible is not None:
-            props[('/images/fpga@1', 'compatible')] = fpga_compatible
+        for role, image in roles.items():
+            props[('/configurations/config@1', role)] = image.encode() + b'\0'
+        if config1_fpga:
+            props[('/configurations/config@1', 'fpga')] = b'fpga@1\0'
         return payload, props
 
-    def test_fit_fpga_must_be_a_full_bitstream(self):
-        # Current U-Boot loads an FPGA image without compatible as a partial bitstream.
-        for compatible in (None, b'u-boot,fpga-partial\0'):
-            payload, props = self.fit_props(compatible)
-            with patch.object(mod.ram, 'fdt_properties', return_value=(set(), props, [])):
-                with self.assertRaisesRegex(ValueError, 'full bitstream'):
-                    mod.verify_fit(b'fake', {'fpga@1': payload})
-        payload, props = self.fit_props(b'u-boot,fpga-legacy\0')
+    def test_sd_configuration_leaves_the_fpga_to_fpga_loadb(self):
+        # bootm would program our compressed bitstream as partial; the SD U-Boot loads
+        # it with fpga loadb and boots config@1, which must not load it again.
+        payload, props = self.fit_props(config1_fpga=True)
+        with patch.object(mod.ram, 'fdt_properties', return_value=(set(), props, [])):
+            with self.assertRaisesRegex(ValueError, 'config@1 must not load the FPGA'):
+                mod.verify_fit(b'fake', {'fpga@1': payload})
+        payload, props = self.fit_props()
         with patch.object(mod.ram, 'fdt_properties', return_value=(set(), props, [])):
             mod.verify_fit(b'fake', {'fpga@1': payload})
 
