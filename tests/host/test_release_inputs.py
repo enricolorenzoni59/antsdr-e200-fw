@@ -17,7 +17,7 @@ def fixture(tmp_path, duplicate=False):
         for name, data in payloads.items():
             z.writestr('e200/' + name, data)
         if duplicate:
-            z.writestr('other/build_sdimg/BOOT.bin', b'boot')
+            z.writestr('other/build/system_top.bit', b'fpga')
     lock = {'archive_sha256': hashlib.sha256(archive.read_bytes()).hexdigest(),
             'files': [{'path': name, 'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
                       for name, data in payloads.items()]}
@@ -29,8 +29,9 @@ def fixture(tmp_path, duplicate=False):
 def test_verified_prefixed_archive(tmp_path):
     archive, out, lock = fixture(tmp_path)
     module.vendor_files(archive, out, lock)
-    assert (out / 'BOOT.BIN').read_bytes() == b'boot'
     assert (out / 'system_top.bit').read_bytes() == b'fpga'
+    # MicroPhase's BOOT.bin is no longer used.
+    assert not (out / 'BOOT.BIN').exists()
 
 
 def test_corrupt_archive_rejected_without_output(tmp_path):
@@ -41,7 +42,7 @@ def test_corrupt_archive_rejected_without_output(tmp_path):
     assert not list(out.iterdir())
 
 
-def test_ambiguous_boot_member_rejected(tmp_path):
+def test_ambiguous_member_rejected(tmp_path):
     archive, out, lock = fixture(tmp_path, duplicate=True)
     with pytest.raises(ValueError, match='Expected one'):
         module.vendor_files(archive, out, lock)
@@ -50,7 +51,7 @@ def test_ambiguous_boot_member_rejected(tmp_path):
 
 def test_wrong_member_hash_rejected(tmp_path):
     archive, out, lock = fixture(tmp_path)
-    lock['files'][0]['sha256'] = '0' * 64
+    lock['files'][1]['sha256'] = '0' * 64
     with pytest.raises(ValueError, match='member mismatch'):
         module.vendor_files(archive, out, lock)
     assert not list(out.iterdir())

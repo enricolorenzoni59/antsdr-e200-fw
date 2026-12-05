@@ -39,14 +39,17 @@ notice bundles remain outside Git while redistribution review is open.
 The Arm runtime includes glibc 2.40; its source version matches the collected
 snapshot, which also contains GCC sources and runtime-exception notices.
 
-Release drafts do not redistribute MicroPhase's `BOOT.bin` (FSBL, U-Boot,
-FPGA configuration) or FPGA bitstream: the published SD image has those bytes
-zeroed, and `e200-sd-assemble.py` restores them on the user's machine from the
-official MicroPhase v0.39 archive, verified by SHA256 (see
-[draft release preparation](release-draft.md)). The vendor U-Boot source
-correspondence, FSBL notices and FPGA HDL licensing questions below therefore
-no longer block a binary release; they remain open for any future release that
-ships those files.
+The SD image boots with this project's U-Boot SPL and U-Boot 2026.10, built
+from the pinned upstream release and `board/antsdr-e200/u-boot`
+([#58](https://github.com/enricolorenzoni59/antsdr-e200-fw/issues/58)): GPL-2.0+
+with file-level notices, source in `u-boot.tar.gz` and texts under `u-boot/` in
+the notices bundle. MicroPhase's FSBL and U-Boot 2016.07 are no longer used.
+Release drafts do not redistribute MicroPhase's FPGA bitstream: the published
+SD image has those bytes zeroed, and `e200-sd-assemble.py` restores them on the
+user's machine from the official MicroPhase v0.39 archive, verified by SHA256
+(see [draft release preparation](release-draft.md)). The FPGA HDL licensing
+questions below therefore do not block a binary release; the vendor U-Boot and
+FSBL questions no longer apply.
 
 ## Runtime license review (2026-12-04, image `5815b7e0…`)
 

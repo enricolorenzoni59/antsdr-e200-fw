@@ -30,11 +30,11 @@ def main():
     run('release-ram.py', '--kernel', work / 'next/kernel612/edge-kernel-output',
         '--rootfs', output / 'rootfs', '--fpga', work / 'vendor/system_top.bit', '--output', output / 'ram')
     run('storage-images.py', '--ram-package', output / 'ram', '--input-manifest', output / 'ram/manifest.json',
-        '--boot-bin', work / 'vendor/BOOT.BIN', '--tools', '/usr/bin', '--dtc', '/usr/bin/dtc',
+        '--u-boot', work / 'next/u-boot-out', '--tools', '/usr/bin', '--dtc', '/usr/bin/dtc',
         '--profile', 'iq24', '--output', output / 'sd')
     manifest = {'status': 'BUILT; HARDWARE UNTESTED; REDISTRIBUTION REVIEW PENDING',
                 'iio_runtime': 'native libiio 1.0; no v0 ABI shim',
-                'vendor_boot': 'official v0.39; differs from historical lab-built BOOT.BIN',
+                'boot': 'U-Boot SPL and U-Boot 2026.10 (configs/u-boot.lock.json); MicroPhase supplies only the FPGA bitstream',
                 'locks': {}, 'source_files': {}}
     for folder in ('configs', 'patches', 'profiles', 'board', 'scripts', 'containers', 'tests'):
         for path in sorted((ROOT / folder).rglob('*')):

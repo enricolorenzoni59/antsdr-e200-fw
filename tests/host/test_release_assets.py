@@ -34,17 +34,16 @@ def inputs(tmp_path):
     work = tmp_path / 'work'
     sd = work / 'package/sd'
     sd.mkdir(parents=True)
-    boot, bit = b'vendor boot ' * 300, b'vendor bitstream ' * 200
-    image = b'fixture image\0' * 512 + boot + b'\1' * 4096 + bit + b'tail\0' * 64
+    # BOOT.bin is our own SPL; only the FPGA bitstream comes from MicroPhase.
+    spl, bit = b'our spl ' * 300, b'vendor bitstream ' * 200
+    image = b'fixture image\0' * 512 + spl + b'\1' * 4096 + bit + b'tail\0' * 64
     (sd / 'e200-sd.img').write_bytes(image)
     vendor = work / 'vendor'
     vendor.mkdir()
-    (vendor / 'BOOT.BIN').write_bytes(boot)
     (vendor / 'system_top.bit').write_bytes(bit)
     (vendor / 'provenance.json').write_text(json.dumps({
         'release': 'v0.39', 'source_url': 'https://example.invalid/e200.zip', 'archive_sha256': '0' * 64,
-        'files': [{'path': 'build_sdimg/BOOT.bin', 'size': len(boot), 'sha256': hashlib.sha256(boot).hexdigest()},
-                  {'path': 'build/system_top.bit', 'size': len(bit), 'sha256': hashlib.sha256(bit).hexdigest()}]}))
+        'files': [{'path': 'build/system_top.bit', 'size': len(bit), 'sha256': hashlib.sha256(bit).hexdigest()}]}))
     (sd / 'e200-qspi.itb').write_bytes(b'not a release asset')
     recorded = {'bytes': len(image), 'sha256': hashlib.sha256(image).hexdigest()}
     (sd / 'manifest.json').write_text(json.dumps({'artifacts': {'e200-sd.img': recorded}}))
@@ -82,6 +81,8 @@ def write_sources(source):
              ('COPYING.txt', 'COPYING_GPL.txt', 'COPYING_MIT.txt', 'deps/libini/LICENSE.txt')})
     tar_with(source / 'project.tar.gz', {'project/LICENSE': b'GPL-3.0', 'project/LICENSING.md': b'scope'})
     tar_with(source / 'buildroot-2026.08.2.tar.gz', {'buildroot-2026.08.2/COPYING': b'buildroot'})
+    tar_with(source / 'u-boot.tar.gz', {f'u-boot/Licenses/{n}': n.encode() for n in
+             ('README', 'gpl-2.0.txt', 'bsd-2-clause.txt', 'bsd-3-clause.txt', 'isc.txt', 'mit.txt', 'x11.txt')})
     tar_with(source / 'arm-gnu-toolchain-src-snapshot-15.2.rel1.tar.xz', {f'./{n}': n.encode() for n in
              ('glibc/COPYING.LIB', 'glibc/COPYING', 'glibc/LICENSES', 'gcc/COPYING3', 'gcc/COPYING.RUNTIME')},
              'w:xz')
@@ -94,11 +95,11 @@ def test_complete_bundle_checksums_sources_and_draft_state(inputs):
     published = lzma.open(out / 'e200-sd-novendor.img.xz').read()
     assert len(published) == len(image)
     vendor = work / 'vendor'
-    for name in ('BOOT.BIN', 'system_top.bit'):
-        assert (vendor / name).read_bytes() not in published
+    assert (vendor / 'system_top.bit').read_bytes() not in published
+    assert b'our spl ' * 300 in published
     plan = json.loads((out / 'e200-sd-assembly.json').read_text())
-    blobs = {'build_sdimg/BOOT.bin': (vendor / 'BOOT.BIN').read_bytes(),
-             'build/system_top.bit': (vendor / 'system_top.bit').read_bytes()}
+    assert [entry['member'] for entry in plan['vendor']['files']] == ['build/system_top.bit']
+    blobs = {'build/system_top.bit': (vendor / 'system_top.bit').read_bytes()}
     assert bundle.assembler.assemble(published, plan, blobs) == image
     for line in (out / 'SHA256SUMS').read_text().splitlines():
         expected, name = line.split('  ')
@@ -113,7 +114,9 @@ def test_complete_bundle_checksums_sources_and_draft_state(inputs):
             'third-party-notices/libiio-iiod/COPYING_GPL.txt',
             'third-party-notices/arm-toolchain-runtime/glibc/LICENSES',
             'third-party-notices/arm-toolchain-runtime/gcc/COPYING.RUNTIME',
-            'third-party-notices/buildroot-skeleton/COPYING'} <= names
+            'third-party-notices/buildroot-skeleton/COPYING',
+            'third-party-notices/u-boot/gpl-2.0.txt', 'third-party-notices/u-boot/README'} <= names
+    assert 'U-Boot SPL and U-Boot 2026.10' in readme
     assert '| busybox | 1.38.0 | GPL-2.0 |' in readme and 'toolchain-external' not in readme
     status = json.loads((out / 'release-manifest.json').read_text())
     assert status['source_commit'] == COMMIT
@@ -137,9 +140,9 @@ def test_mixed_or_tampered_inputs_fail_before_output(inputs, failure):
     elif failure == 'symlink':
         (sources / 'linked').symlink_to(work / 'package/sd/e200-sd.img')
     elif failure.startswith('vendor'):
-        boot = (work / 'vendor/BOOT.BIN').read_bytes()
+        boot = (work / 'vendor/system_top.bit').read_bytes()
         if failure == 'vendor-bytes':
-            (work / 'vendor/BOOT.BIN').write_bytes(boot[:-1] + b'X')
+            (work / 'vendor/system_top.bit').write_bytes(boot[:-1] + b'X')
         else:
             image = (work / 'package/sd/e200-sd.img').read_bytes()
             image = image.replace(boot, bytes(len(boot))) if failure == 'vendor-missing-from-image' else image + boot
