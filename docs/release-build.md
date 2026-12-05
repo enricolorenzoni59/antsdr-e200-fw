@@ -89,9 +89,10 @@ for the separate `dd` command. Intermediate paths below are under `work/release/
 The shared historical packager also creates QSPI payload files. They are
 experimental byproducts, outside this release scope; do not flash them.
 
-The official v0.39 BOOT.BIN SHA256 is
-`d3b30bc1bdda7872d05b976e7ec2841a40287a85272003bee1bf7d4fdae8ccb0`.
-The earlier laboratory package used a different locally built BOOT.BIN.
+`BOOT.bin` is the U-Boot SPL built by the `uboot` stage; it and `u-boot.img`
+must match the SHA256 in `configs/u-boot.lock.json`. Images before this change
+used MicroPhase's official v0.39 BOOT.BIN
+(`d3b30bc1bdda7872d05b976e7ec2841a40287a85272003bee1bf7d4fdae8ccb0`).
 The public build's hash checks do not make it the same hardware-qualified image.
 
 ## Distribution

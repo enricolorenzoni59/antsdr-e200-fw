@@ -19,7 +19,8 @@ _spec = importlib.util.spec_from_file_location('e200_sd_assemble', ASSEMBLER)
 assembler = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(assembler)
 # MicroPhase files that stay out of published assets, with their names in work/vendor.
-VENDOR_FILES = {'build_sdimg/BOOT.bin': 'BOOT.BIN', 'build/system_top.bit': 'system_top.bit'}
+# Only the FPGA bitstream: BOOT.bin is our U-Boot SPL (issue #58).
+VENDOR_FILES = {'build/system_top.bit': 'system_top.bit'}
 
 
 def digest(path):
@@ -103,8 +104,19 @@ NOTICE_MEMBERS = [
     (r'arm-gnu-toolchain-src-snapshot-.*\.tar\.xz', 'glibc/LICENSES', 'arm-toolchain-runtime/glibc/LICENSES'),
     (r'arm-gnu-toolchain-src-snapshot-.*\.tar\.xz', 'gcc/COPYING3', 'arm-toolchain-runtime/gcc/COPYING3'),
     (r'arm-gnu-toolchain-src-snapshot-.*\.tar\.xz', 'gcc/COPYING.RUNTIME', 'arm-toolchain-runtime/gcc/COPYING.RUNTIME'),
+    (r'u-boot\.tar\.gz', 'u-boot/Licenses/README', 'u-boot/README'),
+    (r'u-boot\.tar\.gz', 'u-boot/Licenses/gpl-2.0.txt', 'u-boot/gpl-2.0.txt'),
+    (r'u-boot\.tar\.gz', 'u-boot/Licenses/bsd-2-clause.txt', 'u-boot/bsd-2-clause.txt'),
+    (r'u-boot\.tar\.gz', 'u-boot/Licenses/bsd-3-clause.txt', 'u-boot/bsd-3-clause.txt'),
+    (r'u-boot\.tar\.gz', 'u-boot/Licenses/isc.txt', 'u-boot/isc.txt'),
+    (r'u-boot\.tar\.gz', 'u-boot/Licenses/mit.txt', 'u-boot/mit.txt'),
+    (r'u-boot\.tar\.gz', 'u-boot/Licenses/x11.txt', 'u-boot/x11.txt'),
 ]
 NOTICE_OUTSIDE_BUILDROOT = [
+    ('U-Boot SPL and U-Boot 2026.10 (BOOT.bin, u-boot.img) with the E200 board files',
+     'GPL-2.0+ with file-level SPDX notices (some files BSD, ISC, MIT or X11; see README); '
+     'E200 ps7_init_gpl.c/.h GPL-2.0-or-later (Xilinx)',
+     'u-boot.tar.gz, project.tar.gz (board/antsdr-e200/u-boot)', 'u-boot/'),
     ('Linux kernel and device tree', 'GPL-2.0 (file-level licenses in the source)',
      'kernel.tar.gz, kernel.patch', 'linux/'),
     ('libiio library and iiod with the E200 patches',
@@ -125,8 +137,8 @@ the license texts are in this archive. The complete corresponding source,
 build configuration and scripts for every component are in
 `source-materials.tar.gz`, attached to the same release.
 
-MicroPhase's BOOT.bin (FSBL, U-Boot) and FPGA bitstream are not distributed
-with this release; `e200-sd-assemble.py` downloads them from MicroPhase.
+MicroPhase's FPGA bitstream is not distributed with this release;
+`e200-sd-assemble.py` downloads it from MicroPhase.
 
 ## Built by Buildroot
 
@@ -234,11 +246,11 @@ notes identify its exact-image hardware tests and distribution review.
    `shasum -a 256 -c --ignore-missing SHA256SUMS` on macOS.
 2. Run `python3 e200-sd-assemble.py` in that folder (Python 3.8 or newer).
    It downloads the official MicroPhase v0.39 `e200.zip`, checks its SHA256,
-   adds MicroPhase's `BOOT.bin` and FPGA bitstream, and writes `e200-sd.img`.
+   adds MicroPhase's FPGA bitstream, and writes `e200-sd.img`.
    It stops unless the result is byte-identical to the tested image
    (SHA256 `{recorded['sha256']}`). Without Internet access, download
    `e200.zip` yourself and pass `--vendor-zip e200.zip`.
-   These MicroPhase files are not redistributed by this project.
+   This MicroPhase file is not redistributed by this project.
 3. Write `e200-sd.img` to the whole microSD card with an image-writing
    application. This erases the selected card. Keep your original recovery
    card, insert the new card and boot the E200.
@@ -258,15 +270,15 @@ Commit: `{commit}`. This exact image has not been hardware-qualified by this
 workflow. Historical lab-image results do not qualify this new build.
 
 Record the hardware tests and cold boot of this exact image before publication.
-MicroPhase's BOOT.bin (FSBL, U-Boot) and FPGA bitstream are not redistributed:
-users fetch them from MicroPhase. `THIRD-PARTY-NOTICES.tar.gz` holds the
+The boot loader is this project's U-Boot SPL and U-Boot 2026.10. MicroPhase's
+FPGA bitstream is not redistributed: users fetch it from MicroPhase. `THIRD-PARTY-NOTICES.tar.gz` holds the
 license texts of every shipped component and a summary table; the
 corresponding source is in `source-materials.tar.gz`. Update these
 notes with the exact image hash and completed checks before publishing.
 
 The SD image SHA256 before compression is `{recorded['sha256']}`.
-The attached `e200-sd-novendor.img.xz` is that image with MicroPhase's
-`BOOT.bin` and FPGA bitstream zeroed; `e200-sd-assemble.py` restores them from
+The attached `e200-sd-novendor.img.xz` is that image with MicroPhase's FPGA
+bitstream zeroed; `e200-sd-assemble.py` restores it from
 the official v0.39 archive and checks the result against this hash.
 `SHA256SUMS` covers the attached files; `source-materials.tar.gz` includes the
 collected source/configuration/notices inventory. QSPI byproducts are excluded.
