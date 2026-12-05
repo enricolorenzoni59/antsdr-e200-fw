@@ -46,6 +46,8 @@ def verify_fit(data, expected):
     for role, image in {'kernel':'linux_kernel@1', 'fdt':'fdt@1', 'ramdisk':'ramdisk@1', 'fpga':'fpga@1'}.items():
         if props[('/configurations/config@0', role)] != image.encode() + b'\0':
             raise ValueError('Wrong FIT configuration reference')
+    if props.get(('/images/fpga@1', 'compatible')) != b'u-boot,fpga-legacy\0':
+        raise ValueError('FIT FPGA image must be marked as a full bitstream')
     if props[('/configurations', 'default')] != b'config@0\0':
         raise ValueError('Wrong FIT default')
 
@@ -112,7 +114,9 @@ def main():
         filename = name.replace('@', '-') + '.bin'; (source/filename).write_bytes(data)
         extra = ''
         if name == 'linux_kernel@1': extra = 'os = "linux"; load = <0x8000>; entry = <0x8000>;'
-        if name == 'fpga@1': extra = 'load = <0x0f000000>;'
+        # Without compatible, current U-Boot loads the bitstream as partial: no PL reset and no
+        # level shifters. "u-boot,fpga-legacy" means a full bitstream for old and new U-Boot.
+        if name == 'fpga@1': extra = 'load = <0x0f000000>; compatible = "u-boot,fpga-legacy";'
         if name == 'ramdisk@1': extra = 'os = "linux";'
         compression = 'gzip' if name == 'ramdisk@1' else 'none'
         nodes.append(f'''{name} {{ description = "E200 {image_types[name]}";
