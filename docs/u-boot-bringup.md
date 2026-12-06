@@ -81,15 +81,17 @@ bitstream comes only from the FIT.
 
 The 10-minute runs used the same script as the
 [2026-12-04 validation](validation-2026-12-04.md) and gave the same results. Reboots from Linux reset the PS and rerun the boot ROM, SPL and DDR setup.
-Physical cold boots (power removed) are still to be done.
+Physical cold boots (power removed) were done in step 8, on the release image.
 
 ## The SD U-Boot loads the bitstream with `fpga loadb`
 
 `bootm` in U-Boot 2026.10 programs a FIT bitstream as a **partial** bitstream
 whenever it is smaller than the device. On Zynq that is the only test
 (`fpga_is_partial_data()` compares the length with the xc7z020 size). Our
-`system_top.bit` is compressed: 2.4 MB against 4.0 MB. A partial load neither
-resets the PL nor runs the post-configuration (`post config was not run`).
+`system_top.bit` is compressed: 2.4 MB against 4.0 MB. A partial load skips
+the `PROG_B` pulse that clears the PL, and leaves the PS–PL level shifters as
+they are. (U-Boot prints `post config was not run` after every load, full or
+partial; our SPL already runs `ps7_post_config`.)
 `compatible = "u-boot,fpga-legacy"` does not help here: only SPL FIT loading
 and the ZynqMP driver read it, not `bootm` on Zynq. #62 tried this; the
 candidate image still showed `Programming partial bitstream`.
@@ -101,3 +103,37 @@ FIT configuration with the same kernel, ramdisk and device tree but no FPGA.
 in the QSPI recipe. The test card in steps 6–7 already loaded the FPGA with
 `fpga loadb`, but it booted `config@0`, so `bootm` then loaded it again as
 partial.
+
+After a warm reboot the PL still holds the previous design. Loaded as partial
+on top of it, Linux hung in two warm reboots out of about a dozen, both times
+right after `ledtrig-cpu`, with no output and the UART dead. Only removing
+power recovered the board. After a power-on the PL is empty and the partial
+load did no harm. With `fpga loadb` there was no hang in 10 warm reboots and 5
+cold boots (step 8).
+
+## Step 8: the release image (2026-12-05)
+
+The candidate image from the release build of #63 (commit `2988981`,
+`e200-sd.img` SHA256 `e7d52a9b…`), written to the experiment card and read
+back. It boots with the pinned SPL and U-Boot and loads the FPGA with
+`fpga loadb`, as described above.
+
+| Check | Result |
+| --- | --- |
+| Boot | SPL and U-Boot 2026.10; `fpga@1` loaded with `fpga loadb`, no partial load; `config@1` booted |
+| FPGA after boot | `LVL_SHFTR_EN=0xF`, `FPGA_RST_CTRL=0` |
+| Self-test | PASS |
+| Native RX 23 / 24 MS/s, 10 min each | 22.983 / 23.983 MS/s, no overflow |
+| Legacy RX 23 MS/s, 10 min | 23.001 MS/s, no overflow (see below) |
+| Native TX 20 MS/s, 10 min | 19.988 MS/s, no gaps; underflow counter 1 only at the end of the stream, as in earlier runs |
+| Legacy TX 9.14 MS/s, 10 min | 9.152 MS/s, no gaps; same end-of-stream underflow |
+| Warm reboots | 10 of 10: SPL banner, 512 MiB, login after 15 s, iiod running, 1 Gbit/s |
+| Cold boots (power removed) | 5 of 5: full FPGA load, 512 MiB, login after 16 s, iiod running, 1 Gbit/s |
+
+In the first series the legacy RX run stopped after about 30 s
+(`Unable to refill buffer: Broken pipe`), and the board appears to have
+restarted at that point: its SSH key, kept in RAM, was gone at the end of the
+series. The UART was not being recorded, so the cause is unknown. The U-Boot
+watchdog is off. The legacy RX run passed on its own, and the whole series
+passed again with the UART recorded throughout: no restart, uptime continuous
+for 66 minutes.
