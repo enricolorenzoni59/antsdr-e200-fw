@@ -35,6 +35,7 @@ if [ -n "$free" ] && [ "$free" -lt "$MIN_FREE_GB" ]; then
 fi
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/e200-vivado.XXXXXX")
+OWNER="$(id -u):$(id -g)"
 chmod 700 "$work"
 trap 'rm -rf "$work"' EXIT INT TERM
 mkdir -p "$work/installer" "$work/home/.Xilinx"
@@ -46,10 +47,12 @@ sh "$installer" --noexec --target "$work/installer" >/dev/null
 echo "== Building the base image"
 docker buildx build --load --target base -t e200-vivado-base:$VERSION "$here"
 
+# xsetup is Java: it takes the home folder from /etc/passwd, not from $HOME, so it runs as root
+# (whose home is in the image) and gives the files back to this user afterwards.
 run_xsetup() {
-    docker run --rm -it --user "$(id -u):$(id -g)" -e HOME=/home/xilinx \
-        -v "$work/installer:/installer:ro" -v "$work/home:/home/xilinx" \
-        e200-vivado-base:$VERSION /installer/xsetup "$@"
+    docker run --rm -it -e OWNER="$OWNER" -v "$work/installer:/installer:ro" -v "$work/home:/root" \
+        e200-vivado-base:$VERSION sh -c '/installer/xsetup "$@"; rc=$?; chown -R "$OWNER" /root; exit $rc' \
+        xsetup "$@"
 }
 
 echo "== 1/2 AMD login: enter your AMD account e-mail and password"
