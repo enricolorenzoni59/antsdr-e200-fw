@@ -46,8 +46,8 @@ git clone https://github.com/enricolorenzoni59/antsdr-e200-fw.git && cd antsdr-e
 ./build.sh
 ```
 
-The script builds its Docker images, fetches pinned sources and verified vendor
-boot files, compiles Linux/userspace/iiod, runs native checks and packages the SD.
+The script builds its Docker images, fetches pinned sources and the verified vendor
+FPGA bitstream, compiles U-Boot/Linux/userspace/iiod, runs native checks and packages the SD.
 It requests sudo for Docker only when needed. No Vivado installation is required.
 
 **Output:** `build/image.raw`, with `build/image.raw.sha256`.
@@ -86,7 +86,8 @@ this is a source/build comparison, not a performance ranking or binary audit.
 | [MicroPhase PYNQ](https://github.com/MicroPhase/antsdr-pynq) | Python/Jupyter and FPGA overlays | PetaLinux **2022.1** recipe; exact kernel unverified | PYNQ image/Jupyter; exact rootfs version unverified | E200 BOOT.BIN with FSBL/U-Boot; overlay workflow |
 
 Our changes are the modern kernel/rootfs, patched IIO transport, Docker image
-assembly and automated checks. **The bootloader and FPGA remain vendor inputs.**
+assembly and automated checks, and U-Boot SPL and U-Boot built from source.
+**The FPGA bitstream remains a vendor input** ([#64](https://github.com/enricolorenzoni59/antsdr-e200-fw/issues/64)).
 Tezuka already offers E200 release packages and a newer boot stack; our scope
 focuses on the documented IIO transport and qualification procedure.
 UHD, OpenWiFi and PYNQ have different application stacks and are not drop-in IIO
