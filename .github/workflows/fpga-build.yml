@@ -1,0 +1,75 @@
+name: FPGA build (Vivado, self-hosted)
+
+# Builds the E200 FPGA bitstream from configs/fpga.lock.json on the e200-build runner, with the
+# local Vivado image made by scripts/vivado/build-image.sh (issue #64). Manual only.
+# The bitstream still contains MicroPhase files without a license: it stays on the runner
+# (~/fpga-builds/<run id>) and only the reports are uploaded as an artifact.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to build
+        required: true
+        default: main
+        type: string
+
+permissions:
+  contents: read
+
+# Shares the serialization group of the other builds on the single self-hosted runner.
+concurrency:
+  group: e200-full-build-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  bitstream:
+    runs-on: [self-hosted, linux, x64, e200-build]
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Check the Vivado image
+        run: |
+          image=$(python3 -c 'import json; print(json.load(open("configs/fpga.lock.json"))["vivado"]["image"])')
+          if ! docker image inspect "$image" >/dev/null 2>&1; then
+            echo "::error::Docker image $image is missing on this runner. Build it by hand once with scripts/vivado/build-image.sh (see its header)."
+            exit 1
+          fi
+          docker image inspect -f 'Image {{index .RepoTags 0}}, config {{index .Config.Labels "org.e200.vivado.config-sha256"}}, {{.Size}} bytes' "$image"
+
+      - name: Build the bitstream
+        run: |
+          out="$HOME/fpga-builds/${GITHUB_RUN_ID}"
+          echo "FPGA_OUT=$out" >> "$GITHUB_ENV"
+          scripts/fpga/fpga-build.sh "$out"
+          # Keep the five most recent builds on the runner.
+          ls -1dt "$HOME"/fpga-builds/*/ | tail -n +6 | xargs -r rm -rf
+
+      - name: Summary
+        if: always() && env.FPGA_OUT != ''
+        run: |
+          {
+            echo '## FPGA build'
+            echo
+            echo '```json'
+            cat "$FPGA_OUT/summary.json" 2>/dev/null || echo '{"result": "failed before the summary; see the logs"}'
+            echo '```'
+            echo
+            echo "Bitstream kept on the runner in \`$FPGA_OUT\` (not uploaded)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the reports (not the bitstream)
+        if: always() && env.FPGA_OUT != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: e200-fpga-reports-${{ github.run_id }}
+          path: |
+            ${{ env.FPGA_OUT }}/*.rpt
+            ${{ env.FPGA_OUT }}/*.log
+            ${{ env.FPGA_OUT }}/*.json
+            ${{ env.FPGA_OUT }}/SHA256SUMS
+          retention-days: 30

@@ -1,0 +1,26 @@
+{
+  "description": "Sources and tools for the E200 FPGA bitstream build (issue #64). Step 1: reproduce MicroPhase v0.39.",
+  "vivado": {
+    "version": "2023.2",
+    "image": "e200-vivado:2023.2",
+    "image_note": "Built by hand on the build machine with scripts/vivado/build-image.sh; never pushed (AMD EULA)."
+  },
+  "hdl": {
+    "repo": "https://github.com/analogdevicesinc/hdl.git",
+    "commit": "065c8f186ef87ff049d279ed5859ee8d97d91808",
+    "note": "HDL pin of plutosdr-fw 9e90bce43f849882cd43c20a08effca132790fb3, which MicroPhase v0.39 (antsdr-fw-patch 58b8018) builds on."
+  },
+  "patches": [
+    {
+      "url": "https://raw.githubusercontent.com/MicroPhase/antsdr-fw-patch/58b8018d596121c220f30e00749bafbe251744a6/patch/0001-add-three-ant-hdl-support-bump-to-v0.39.patch",
+      "sha256": "0daedfd84c61086e70008489e1c8865d7218ba75202a40252a13d946e5a48a0d",
+      "note": "MicroPhase v0.39 HDL patch (E200, ANT, E310v2 projects and axi_vcxo_ctrl). Three of its files have no license; the output is not redistributable."
+    }
+  ],
+  "project": "e200",
+  "expected": {
+    "official_bit_sha256": "c73eb2787b0afbe8af1081be4cd4ff6d676789e91dd8f3fdd83158f58f86d423",
+    "official_payload_sha256": "05f2b0709aabbec1576660f59030cb3565398b80e9b7d6e4420bdc382ad2ed03",
+    "note": "Configuration payload of the v0.39 system_top.bit (bytes after the .bit header). A rebuild that matches it reproduces the vendor bitstream; header timestamps differ."
+  }
+}
