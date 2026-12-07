@@ -9,7 +9,7 @@ set -eu
 project_dir=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 lock=$project_dir/configs/fpga.lock.json
 output=$(mkdir -p "$1" && cd "$1" && pwd)
-jobs=${E200_FPGA_JOBS:-$(nproc)}
+jobs=${E200_FPGA_JOBS:-2}
 
 get() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); exec("print(" + sys.argv[2] + ")")' "$lock" "$1"; }
 image=$(get 'd["vivado"]["image"]')
@@ -55,7 +55,10 @@ EOF
 
 echo "== Vivado $version build of projects/$project (no network, $jobs jobs)"
 start=$(date +%s)
+# Vivado 2023.2 can abort during device enumeration unless the container's
+# system libudev is loaded before Vivado's bundled libraries.
 docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp \
+    -e LD_PRELOAD=/lib/x86_64-linux-gnu/libudev.so.1 \
     -e ADI_MAX_OOC_JOBS="$jobs" \
     -v "$work:/work" -w "/work/hdl/projects/$project" "$image" \
     sh -c 'make > /work/make.log 2>&1; echo $? > /work/rc' || true
@@ -76,6 +79,7 @@ cp "$bit" "$output/system_top.bit"
 
 echo "== Reports"
 docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp \
+    -e LD_PRELOAD=/lib/x86_64-linux-gnu/libudev.so.1 \
     -v "$work:/work" -v "$output:/out" "$image" \
     vivado -mode batch -nojournal -nolog -source /work/reports.tcl \
     -tclargs "/work/hdl/projects/$project/$project.xpr" /out > "$output/reports.log" 2>&1 \
