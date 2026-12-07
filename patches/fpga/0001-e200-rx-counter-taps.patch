@@ -1,0 +1,103 @@
+diff --git a/library/axi_ad9361/Makefile b/library/axi_ad9361/Makefile
+index 8dc4a9c..08be999 100644
+--- a/library/axi_ad9361/Makefile
++++ b/library/axi_ad9361/Makefile
+@@ -30,6 +30,8 @@ GENERIC_DEPS += ../common/up_tdd_cntrl.v
+ GENERIC_DEPS += ../common/up_xfer_cntrl.v
+ GENERIC_DEPS += ../common/up_xfer_status.v
+ GENERIC_DEPS += axi_ad9361.v
++XILINX_DEPS += e200_rx_counters.v
++XILINX_DEPS += e200_rx_counters.xdc
+ GENERIC_DEPS += axi_ad9361_rx.v
+ GENERIC_DEPS += axi_ad9361_rx_channel.v
+ GENERIC_DEPS += axi_ad9361_rx_pnmon.v
+diff --git a/library/axi_ad9361/axi_ad9361.v b/library/axi_ad9361/axi_ad9361.v
+index 709e576..95825f6 100644
+--- a/library/axi_ad9361/axi_ad9361.v
++++ b/library/axi_ad9361/axi_ad9361.v
+@@ -146,6 +146,7 @@ module axi_ad9361 #(
+   output          adc_valid_q1,
+   output  [15:0]  adc_data_q1,
+   input           adc_dovf,
++  input   [ 1:0]  e200_dma_status,
+   output          adc_r1_mode,
+
+   output          dac_enable_i0,
+@@ -309,6 +310,32 @@ module axi_ad9361 #(
+   assign up_clk = s_axi_aclk;
+   assign up_rstn = s_axi_aresetn;
+
++  wire            e200_up_wack;
++  wire            e200_up_rack;
++  wire    [31:0]  e200_up_rdata;
++
++  e200_rx_counters i_e200_rx_counters (
++    .adc_clk (clk),
++    .adc_reset (rst),
++    .rx_enabled ({adc_enable_i1 & adc_enable_q1, adc_enable_i0 & adc_enable_q0}),
++    .rx_valid ({adc_valid_i1 & adc_valid_q1, adc_valid_i0 & adc_valid_q0}),
++    .raw_valid (adc_valid_s),
++    .raw_single_rx (adc_r1_mode),
++    .raw_iq (adc_data_s),
++    .dma_write (e200_dma_status[0]),
++    .dma_active (e200_dma_status[1]),
++    .dma_overflow (adc_dovf),
++    .up_clk (up_clk),
++    .up_rstn (up_rstn),
++    .up_wreq (up_wreq_s),
++    .up_waddr (up_waddr_s),
++    .up_wdata (up_wdata_s),
++    .up_wack (e200_up_wack),
++    .up_rreq (up_rreq_s),
++    .up_raddr (up_raddr_s),
++    .up_rdata (e200_up_rdata),
++    .up_rack (e200_up_rack));
++
+   // processor read interface
+
+   always @(negedge up_rstn or posedge up_clk) begin
+@@ -317,9 +344,9 @@ module axi_ad9361 #(
+       up_rack <= 'd0;
+       up_rdata <= 'd0;
+     end else begin
+-      up_wack <= up_wack_rx_s | up_wack_tx_s | up_wack_tdd_s;
+-      up_rack <= up_rack_rx_s | up_rack_tx_s | up_rack_tdd_s;
+-      up_rdata <= up_rdata_rx_s | up_rdata_tx_s | up_rdata_tdd_s;
++      up_wack <= up_wack_rx_s | up_wack_tx_s | up_wack_tdd_s | e200_up_wack;
++      up_rack <= up_rack_rx_s | up_rack_tx_s | up_rack_tdd_s | e200_up_rack;
++      up_rdata <= up_rdata_rx_s | up_rdata_tx_s | up_rdata_tdd_s | e200_up_rdata;
+     end
+   end
+
+diff --git a/library/axi_ad9361/axi_ad9361_ip.tcl b/library/axi_ad9361/axi_ad9361_ip.tcl
+index 1278cf0..e08cf5b 100644
+--- a/library/axi_ad9361/axi_ad9361_ip.tcl
++++ b/library/axi_ad9361/axi_ad9361_ip.tcl
+@@ -43,6 +43,8 @@ adi_ip_files axi_ad9361 [list \
+   "$ad_hdl_dir/library/xilinx/common/up_xfer_status_constr.xdc" \
+   "$ad_hdl_dir/library/xilinx/common/up_clock_mon_constr.xdc" \
+   "axi_ad9361_constr.xdc" \
++  "e200_rx_counters.xdc" \
++  "e200_rx_counters.v" \
+   "xilinx/axi_ad9361_lvds_if.v" \
+   "xilinx/axi_ad9361_cmos_if.v" \
+   "axi_ad9361_rx_pnmon.v" \
+diff --git a/library/axi_dmac/axi_dmac.v b/library/axi_dmac/axi_dmac.v
+index f745697..cf3b89f 100644
+--- a/library/axi_dmac/axi_dmac.v
++++ b/library/axi_dmac/axi_dmac.v
+@@ -278,6 +278,7 @@ module axi_dmac #(
+   input  [DMA_DATA_WIDTH_SRC-1:0]          fifo_wr_din,
+   output                                   fifo_wr_overflow,
+   output                                   fifo_wr_xfer_req,
++  output [1:0]                             e200_dma_status,
+
+   // Output FIFO interface
+   input                                    fifo_rd_clk,
+@@ -728,4 +729,6 @@ module axi_dmac #(
+   assign m_axis_dest = 'h0;
+   assign m_axis_user = 'h0;
+
++  assign e200_dma_status = {fifo_wr_xfer_req, fifo_wr_en};
++
+ endmodule

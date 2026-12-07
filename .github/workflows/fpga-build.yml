@@ -13,6 +13,13 @@ on:
         required: true
         default: main
         type: string
+      profile:
+        description: FPGA build profile
+        type: choice
+        options:
+          - v039
+          - rx-counters
+        default: v039
 
 permissions:
   contents: read
@@ -42,6 +49,8 @@ jobs:
           docker image inspect -f 'Image {{index .RepoTags 0}}, config {{index .Config.Labels "org.e200.vivado.config-sha256"}}, {{.Size}} bytes' "$image"
 
       - name: Build the bitstream
+        env:
+          E200_FPGA_PROFILE: ${{ inputs.profile }}
         run: |
           out="$HOME/fpga-builds/${GITHUB_RUN_ID}"
           echo "FPGA_OUT=$out" >> "$GITHUB_ENV"

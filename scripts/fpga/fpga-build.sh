@@ -4,12 +4,18 @@
 # Needs git, curl, python3 and Docker with the local Vivado image (scripts/vivado/build-image.sh).
 # Vivado runs in the container without network. OUTPUT receives system_top.bit, system_top.xsa,
 # bitinfo.json, the timing and utilization reports, the build logs and SHA256SUMS.
+# Set E200_FPGA_PROFILE=rx-counters for the experimental receive telemetry.
 # The bitstream contains MicroPhase files without a license: do not publish it.
 set -eu
 project_dir=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 lock=$project_dir/configs/fpga.lock.json
 output=$(mkdir -p "$1" && cd "$1" && pwd)
 jobs=${E200_FPGA_JOBS:-2}
+profile=${E200_FPGA_PROFILE:-v039}
+case "$profile" in
+    v039|rx-counters) ;;
+    *) echo "Unknown FPGA profile: $profile" >&2; exit 2 ;;
+esac
 
 get() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); exec("print(" + sys.argv[2] + ")")' "$lock" "$1"; }
 image=$(get 'd["vivado"]["image"]')
@@ -44,6 +50,13 @@ for url in $(get '"\n".join(p["url"] for p in d["patches"])'); do
     i=$((i + 1))
 done
 
+if [ "$profile" = rx-counters ]; then
+    git -C "$work/hdl" apply "$project_dir/patches/fpga/0001-e200-rx-counter-taps.patch"
+    sources=$project_dir/board/antsdr-e200/fpga
+    cp "$sources/e200_rx_counters.v" "$sources/e200_rx_counters.xdc" "$work/hdl/library/axi_ad9361/"
+    cat "$sources/rx-counters-bd.tcl" >> "$work/hdl/projects/$project/system_bd.tcl"
+fi
+
 cat > "$work/reports.tcl" <<'EOF'
 open_project [lindex $argv 0]
 open_run impl_1
@@ -53,7 +66,7 @@ report_clock_interaction -file [lindex $argv 1]/clock_interaction.rpt
 report_cdc -file [lindex $argv 1]/cdc.rpt
 EOF
 
-echo "== Vivado $version build of projects/$project (no network, $jobs jobs)"
+echo "== Vivado $version build of projects/$project ($profile, no network, $jobs jobs)"
 start=$(date +%s)
 # Vivado 2023.2 can abort during device enumeration unless the container's
 # system libudev is loaded before Vivado's bundled libraries.
@@ -89,12 +102,12 @@ python3 "$project_dir/scripts/fpga/bitinfo.py" "$output/system_top.bit" > "$outp
 (cd "$output" && if [ -f system_top.xsa ]; then sha256sum system_top.bit system_top.xsa; else sha256sum system_top.bit; fi > SHA256SUMS)
 expected=$(get 'd["expected"]["official_payload_sha256"]')
 payload=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["payload_sha256"])' "$output/bitinfo.json")
-python3 - "$output" "$elapsed" "$payload" "$expected" "$hdl_commit" "$version" <<'EOF'
+python3 - "$output" "$elapsed" "$payload" "$expected" "$hdl_commit" "$version" "$profile" <<'EOF'
 import json, sys
-out, elapsed, payload, expected, hdl, version = sys.argv[1:]
+out, elapsed, payload, expected, hdl, version, profile = sys.argv[1:]
 timing = open(out + '/timing_summary.rpt').read() if __import__('os').path.exists(out + '/timing_summary.rpt') else ''
 met = 'All user specified timing constraints are met.' in timing
-summary = {'elapsed_s': int(elapsed), 'vivado': version, 'hdl_commit': hdl, 'payload_sha256': payload,
+summary = {'elapsed_s': int(elapsed), 'vivado': version, 'hdl_commit': hdl, 'profile': profile, 'payload_sha256': payload,
            'reproduces_v039': payload == expected, 'timing_met': met if timing else None}
 json.dump(summary, open(out + '/summary.json', 'w'), indent=1)
 print(json.dumps(summary, indent=1))
