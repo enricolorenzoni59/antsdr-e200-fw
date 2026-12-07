@@ -4,6 +4,22 @@ Developer preview. The current candidate runs Linux 6.12.120 and native libiio
 1.1.0 (upstream `main` 53e7a2a8) for all firmware libraries, tools and iiod,
 without the v0 ABI shim. It retains v0 network protocol support.
 
+## main 957a4aa image, U-Boot 2026.10 (2026-12-07)
+
+`main` at `957a4aa` builds the image with SHA256
+`e7d52a9b01aede4441e2056d543deadf1a9faa3d7afae202d97f8bd33b48615e`, attached to
+the release draft `v0.1.0-dev.6`. It boots with this project's U-Boot SPL and
+U-Boot 2026.10; only the FPGA bitstream still comes from MicroPhase. The draft's
+user flow rebuilt the same image from a clean folder.
+
+On this image: self-test, the 10-minute RX and TX runs, 1 hour of native RX at
+24 MS/s, 10 of 10 warm reboots and 5 of 5 cold boots passed. One legacy RX run
+stopped after an unexplained restart that did not recur. See the
+[validation record](validation-2026-12-07.md).
+
+Still pending for publication: the FPGA bitstream source and redistribution
+review ([#64](https://github.com/enricolorenzoni59/antsdr-e200-fw/issues/64)).
+
 ## main 39aa80e image (2026-12-04)
 
 `main` at `39aa80ed` builds the image with SHA256
