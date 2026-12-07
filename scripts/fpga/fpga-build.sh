@@ -76,7 +76,8 @@ docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp \
     -v "$work:/work" -w "/work/hdl/projects/$project" "$image" \
     sh -c 'make > /work/make.log 2>&1; echo $? > /work/rc' || true
 elapsed=$(( $(date +%s) - start ))
-echo "make exit status $(cat "$work/rc" 2>/dev/null || echo '?') after ${elapsed} s"
+make_status=$(cat "$work/rc" 2>/dev/null || echo 1)
+echo "make exit status $make_status after ${elapsed} s"
 pdir=$work/hdl/projects/$project
 cp "$work/make.log" "$output/make.log"
 for f in "$pdir"/*.log; do [ -f "$f" ] && cp "$f" "$output/"; done
@@ -113,3 +114,4 @@ json.dump(summary, open(out + '/summary.json', 'w'), indent=1)
 print(json.dumps(summary, indent=1))
 EOF
 echo "Output: $output"
+exit "$make_status"

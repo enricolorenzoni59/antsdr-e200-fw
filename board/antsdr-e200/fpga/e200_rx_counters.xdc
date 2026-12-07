@@ -11,3 +11,8 @@ set rx_request_sync [get_cells -hier -regexp {.*i_e200_rx_counters/adc_request_s
 set rx_ack_sync [get_cells -hier -regexp {.*i_e200_rx_counters/cpu_ack_sync_reg\[0\]}]
 set_false_path -to $rx_request_sync
 set_false_path -to $rx_ack_sync
+
+# CPU reset asserts asynchronously at these two synchronizer flops. Only
+# their release output is used by the ADC domain, after two ADC clock edges.
+set rx_reset_sync [get_cells -hier -filter {IS_SEQUENTIAL && NAME =~ *i_e200_rx_counters/adc_reset_sync_reg*}]
+set_false_path -to [get_pins -of_objects $rx_reset_sync -filter {REF_PIN_NAME == CLR}]

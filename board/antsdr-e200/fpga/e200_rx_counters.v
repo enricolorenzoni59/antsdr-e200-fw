@@ -72,7 +72,7 @@ module e200_rx_counters #(
     (* ASYNC_REG = "TRUE" *) reg [1:0] cpu_ack_sync;
     reg [COUNTERS*COUNTER_WIDTH-1:0] adc_hold;
     reg [COUNTERS*COUNTER_WIDTH-1:0] cpu_snapshot;
-    reg cpu_seen;
+    reg cpu_seen, snapshot_valid;
     reg [31:0] sequence_id;
     wire busy = cpu_request != cpu_seen;
     wire write_selected = up_wreq && up_waddr[13:5] == BANK;
@@ -86,7 +86,6 @@ module e200_rx_counters #(
             dma_active_d <= 0;
             adc_request_sync <= 0;
             adc_ack <= 0;
-            adc_hold <= 0;
             for (index = 0; index < COUNTERS; index = index + 1)
                 counters[index] <= 0;
         end else begin
@@ -97,21 +96,29 @@ module e200_rx_counters #(
                 for (index = 0; index < COUNTERS; index = index + 1)
                     if (increment[index])
                         counters[index] <= counters[index] + 1'b1;
-            if (adc_request_sync[1] != adc_ack) begin
-                // The bus stays held until the CPU requests another snapshot.
-                for (index = 0; index < COUNTERS; index = index + 1)
-                    adc_hold[index*COUNTER_WIDTH +: COUNTER_WIDTH] <= counters[index];
+            if (adc_request_sync[1] != adc_ack)
                 adc_ack <= adc_request_sync[1];
-            end
         end
     end
+
+    // Validity is reset with the handshake. The payload registers can retain
+    // their bits across reset without adding hundreds of loads to reset nets.
+    integer hold_index;
+    always @(posedge adc_clk)
+        if (adc_monitor_resetn && adc_request_sync[1] != adc_ack)
+            for (hold_index = 0; hold_index < COUNTERS; hold_index = hold_index + 1)
+                adc_hold[hold_index*COUNTER_WIDTH +: COUNTER_WIDTH] <= counters[hold_index];
+
+    always @(posedge up_clk)
+        if (up_rstn && cpu_ack_sync[1] != cpu_seen)
+            cpu_snapshot <= adc_hold;
 
     always @(posedge up_clk) begin
         if (!up_rstn) begin
             cpu_request <= 0;
             cpu_ack_sync <= 0;
             cpu_seen <= 0;
-            cpu_snapshot <= 0;
+            snapshot_valid <= 0;
             sequence_id <= 0;
             up_wack <= 0;
             up_rdata <= 0;
@@ -121,8 +128,8 @@ module e200_rx_counters #(
             if (write_selected && up_waddr[4:0] == SNAPSHOT && up_wdata == 32'd1 && !busy)
                 cpu_request <= ~cpu_request;
             if (cpu_ack_sync[1] != cpu_seen) begin
-                cpu_snapshot <= adc_hold;
                 cpu_seen <= cpu_ack_sync[1];
+                snapshot_valid <= 1;
                 sequence_id <= sequence_id + 1'b1;
             end
 
@@ -135,7 +142,7 @@ module e200_rx_counters #(
                     SNAPSHOT: up_rdata <= {31'd0, busy};
                     5'd2: up_rdata <= sequence_id;
                     default:
-                        if (read_word >= FIRST_COUNTER && read_word < FIRST_COUNTER + COUNTERS)
+                        if (snapshot_valid && read_word >= FIRST_COUNTER && read_word < FIRST_COUNTER + COUNTERS)
                             up_rdata <= cpu_snapshot[(read_word-FIRST_COUNTER)*COUNTER_WIDTH +: COUNTER_WIDTH];
                 endcase
             end
