@@ -23,7 +23,7 @@
     "adi_branch": "xlnx/release/v6.12.y-2026r1",
     "adi_base_commit": "b486fe824008ce25f56036b03d891063e6f233a8",
     "stable_from": "6.12.77",
-    "stable_target": "6.12.120",
+    "stable_target": "6.12.121",
     "stable_patches": [
       {
         "url": "https://cdn.kernel.org/pub/linux/kernel/v6.x/incr/patch-6.12.77-78.xz",
@@ -196,6 +196,10 @@
       {
         "url": "https://cdn.kernel.org/pub/linux/kernel/v6.x/incr/patch-6.12.119-120.xz",
         "sha256": "3d43d038bfedb4c57b7c6b0900975fa81cfd769f97e2e644590985317989a6e6"
+      },
+      {
+        "url": "https://cdn.kernel.org/pub/linux/kernel/v6.x/incr/patch-6.12.120-121.xz",
+        "sha256": "d4bf7662416d054e7eb8917582d07f4c27e78b0c9a54411794f642db9f77e33b"
       }
     ],
     "prepared_diff_sha256": "e356264eabfe742c2386d7e47cfd526be9c51d318509d5237891a6176dfee1b5",
