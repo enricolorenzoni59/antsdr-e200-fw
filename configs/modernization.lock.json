@@ -3,8 +3,8 @@
   "baseline_commit": "3cf2e245e43af1201d69a24865454ff993b11bb8",
   "buildroot": {
     "repo": "https://github.com/buildroot/buildroot.git",
-    "tag": "2026.08.2",
-    "commit": "cd8011d7c9965e1bcfc9c18d4272943f9c333b68"
+    "tag": "2026.11",
+    "commit": "fdd5941e9753447802dc5fdcd67da3fc31f86659"
   },
   "libiio": {
     "repo": "https://github.com/analogdevicesinc/libiio.git",
