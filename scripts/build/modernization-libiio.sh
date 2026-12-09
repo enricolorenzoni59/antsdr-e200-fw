@@ -13,13 +13,16 @@ host=/work/edge-userspace-output/host
 [ "$(git -C "$source" rev-parse HEAD)" = 019b292e25d799e595dc12ffd986010bbe50da6b ]
 export PATH="$host/bin:$PATH"
 # Network protocol v1 needs Zstandard even with the USB/AIO backend disabled.
-zsource=/next/zstd-1.5.7
+lock=/project/configs/modernization.lock.json
+zstd_pin() {
+    python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["zstd"][sys.argv[2]])' "$lock" "$1"
+}
+zsource=/next/zstd-$(zstd_pin version)
+zarchive=$zsource.tar.gz
 zoutput=/next/zstd-arm
-[ -s /next/zstd-1.5.7.tar.gz ] || curl -fL --retry 3 \
-    https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz \
-    -o /next/zstd-1.5.7.tar.gz
-printf '%s\n' 'eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3  /next/zstd-1.5.7.tar.gz' | sha256sum -c -
-[ -d "$zsource" ] || tar -xzf /next/zstd-1.5.7.tar.gz -C /next
+[ -s "$zarchive" ] || curl -fL --retry 3 "$(zstd_pin url)" -o "$zarchive"
+printf '%s  %s\n' "$(zstd_pin sha256)" "$zarchive" | sha256sum -c -
+[ -d "$zsource" ] || tar -xzf "$zarchive" -C /next
 cmake -S "$zsource/build/cmake" -B "$zoutput" \
     -DCMAKE_TOOLCHAIN_FILE="$host/share/buildroot/toolchainfile.cmake" \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
