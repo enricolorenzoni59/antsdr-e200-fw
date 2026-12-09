@@ -24,7 +24,8 @@ def prepare(tmp_path, monkeypatch, legacy=False):
     files.update({
         'usr/lib/libiio.so.1.1.0': (REG, b'\x7fELFlibrary'),
         'usr/lib/libiio.so.1': (LINK, b'libiio.so.1.1.0'),
-        'usr/lib/libzstd.so.1.5.7': (REG, b'zstd'),
+        overlay.ZSTD_PATH: (REG, b'zstd'),
+        'usr/lib/libzstd.so.1': (LINK, Path(overlay.ZSTD_PATH).name.encode()),
         'etc/default/iiod': (REG, b'old defaults'),
         'etc/keep': (REG, b'unchanged'),
     })
@@ -45,7 +46,7 @@ def prepare(tmp_path, monkeypatch, legacy=False):
     (bash / 'rootfs.cpio.uboot').write_bytes(struct.pack('>7I4B32s', *fields) + compressed)
     for name, payload in [('usr/sbin/iiod', b'\x7fELFconsumer'),
                           ('usr/lib/libiio.so.1.1.0', b'\x7fELFlibrary'),
-                          ('usr/lib/libzstd.so.1.5.7', b'new zstd')]:
+                          (overlay.ZSTD_PATH, b'new zstd')]:
         target = stage / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(payload)
@@ -65,7 +66,8 @@ def test_native_overlay_preserves_unrelated_members_and_valid_uimage(tmp_path, m
     overlay.main()
     result = overlay.entries((output / 'rootfs.cpio').read_bytes())
     assert result['etc/keep'][3] == overlay.entries(original)['etc/keep'][3]
-    assert result['usr/lib/libzstd.so.1.5.7'][2] == b'new zstd'
+    assert result[overlay.ZSTD_PATH][2] == b'new zstd'
+    assert result['usr/lib/libzstd.so.1'][2] == Path(overlay.ZSTD_PATH).name.encode()
     assert result['usr/lib/libiio.so.1'][2] == b'libiio.so.1.1.0'
     assert not any('0.26' in name or name.startswith('opt/') for name in result)
     image = (output / 'rootfs.cpio.uboot').read_bytes()

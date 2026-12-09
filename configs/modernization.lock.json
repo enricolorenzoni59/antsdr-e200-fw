@@ -3,14 +3,14 @@
   "baseline_commit": "3cf2e245e43af1201d69a24865454ff993b11bb8",
   "buildroot": {
     "repo": "https://github.com/buildroot/buildroot.git",
-    "tag": "2026.08.2",
-    "commit": "cd8011d7c9965e1bcfc9c18d4272943f9c333b68"
+    "tag": "2026.11",
+    "commit": "fdd5941e9753447802dc5fdcd67da3fc31f86659"
   },
   "libiio": {
     "repo": "https://github.com/analogdevicesinc/libiio.git",
     "tag": "v1.0.0",
     "ref": "main",
-    "commit": "53e7a2a8c5fd0e3ab2792606a47494e793e5b159",
+    "commit": "019b292e25d799e595dc12ffd986010bbe50da6b",
     "version": "1.1.0",
     "note": "Upstream main after v1.0.0; tag is the latest release it contains"
   },
@@ -206,9 +206,9 @@
     "prepared_files_sha256": "60ec83f8b7e13b6f462cc614cc190122068419b4959316aa86eeb599317dcf99"
   },
   "zstd": {
-    "version": "1.5.7",
-    "url": "https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz",
-    "sha256": "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"
+    "version": "1.6.0",
+    "url": "https://github.com/facebook/zstd/releases/download/v1.6.0/zstd-1.6.0.tar.gz",
+    "sha256": "2ba599ae2a257976278e7e71e998433a387bfd18aa7b78678229fd5d84f5e9b8"
   },
   "libaio": {
     "version": "0.3.113",

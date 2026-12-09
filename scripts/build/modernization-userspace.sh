@@ -20,8 +20,16 @@ esac
 mkdir -p /work/evidence
 if [ "$stage" = prepare ]; then
     [ ! -e "$output/.config" ] || { echo 'Candidate already configured' >&2; exit 1; }
-    [ "$(git -C "$source" rev-parse HEAD)" = cd8011d7c9965e1bcfc9c18d4272943f9c333b68 ]
-    [ "$(git -C /baseline/modern-buildroot rev-parse HEAD)" = 2e2994de5213abfa63ab5cf5f9291bf62b53d094 ]
+    candidate_commit=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["buildroot"]["commit"])' \
+        "$project/configs/modernization.lock.json")
+    baseline_commit=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["components"]["buildroot"]["commit"])' \
+        "$project/configs/edge.lock.json")
+    [ "$(git -C "$source" rev-parse HEAD)" = "$candidate_commit" ] || {
+        echo 'Candidate Buildroot checkout differs from configs/modernization.lock.json' >&2; exit 1;
+    }
+    [ "$(git -C /baseline/modern-buildroot rev-parse HEAD)" = "$baseline_commit" ] || {
+        echo 'Baseline Buildroot checkout differs from configs/edge.lock.json' >&2; exit 1;
+    }
     cp -a /baseline/modern-br2-external "$external"
     # Keep the native radio recipes fixed. The default preserves the SDK;
     # the explicit 15.2 experiment uses the pinned Buildroot Arm GNU recipe.

@@ -77,13 +77,18 @@ jobs:
           latest=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["latest"])' "$RUNNER_TEMP/summary.json")
           echo "changed=$changed" >> "$GITHUB_OUTPUT"
           echo "latest=$latest" >> "$GITHUB_OUTPUT"
-          # An open bump PR that already carries this version needs no update.
-          if [ "$changed" = true ] && git ls-remote --exit-code origin "refs/heads/$BRANCH" >/dev/null; then
-            git fetch -q origin "$BRANCH"
-            if git show "origin/$BRANCH:configs/modernization.lock.json" "origin/$BRANCH:configs/release.lock.json" \
-                 | grep -qF "$latest"; then
-              echo "changed=false" >> "$GITHUB_OUTPUT"
-              echo "$BRANCH already proposes $latest"
+          # A push can succeed even when PR creation fails. Retry those branches.
+          if [ "$changed" = true ]; then
+            number=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+              -f state=open -f head="$GITHUB_REPOSITORY_OWNER:$BRANCH" \
+              -f base="${{ github.event.repository.default_branch }}" --jq '.[0].number // empty')
+            if [ -n "$number" ]; then
+              git fetch -q origin "refs/heads/$BRANCH"
+              if git show "FETCH_HEAD:configs/modernization.lock.json" "FETCH_HEAD:configs/release.lock.json" \
+                   | grep -F "$latest" >/dev/null; then
+                echo "changed=false" >> "$GITHUB_OUTPUT"
+                echo "PR #$number already proposes $latest"
+              fi
             fi
           fi
 
