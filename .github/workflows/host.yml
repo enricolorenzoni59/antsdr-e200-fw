@@ -34,7 +34,12 @@ jobs:
       - name: Install test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-pytest cmake libxml2-dev libzstd-dev bison flex
+          sudo apt-get install -y python3-pytest cmake libxml2-dev libzstd-dev bison flex iverilog
+      - name: Simulate FPGA RX counters
+        run: |
+          iverilog -g2012 -s tb_e200_rx_counters -o "$RUNNER_TEMP/e200-rx-sim" \
+            board/antsdr-e200/fpga/e200_rx_counters.v tests/fpga/tb_e200_rx_counters.sv
+          vvp "$RUNNER_TEMP/e200-rx-sim"
       - name: Prepare pinned test sources
         run: |
           python3 scripts/build/prepare-transport-tests.py
