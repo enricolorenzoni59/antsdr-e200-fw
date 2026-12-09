@@ -38,6 +38,18 @@ JOBS=4 ./spike/linux-6.18/build.sh
 Outputs stay under `spike/linux-6.18/work/linux/`; only `zImage` and the DTBs
 are relevant for a first boot test.
 
+## Key finding: the ADI driver stack is missing
+
+The E200 does not use a mainline AD9361 driver. `ad9361.c`,
+`ad9361_conv.c`, `ad9361_ext_band_ctrl.c`, `cf_axi_adc_core.c` and
+`cf_axi_dds.c` are ADI out-of-tree code present in the ADI 6.12 branch but
+absent from mainline `v6.18.67` and `v7.3.8`.
+
+A mainline 6.18 build can therefore compile the board DTS, but it has no
+AD9361 PHY and no `cf-ad9361-lpc` / DDS core: RX and TX cannot work. This
+spike is useful to size the board-port work, not as a usable firmware base.
+A real 6.18 move requires porting the ADI IIO/DMA/clock stack first.
+
 ## What success means
 
 A green build only proves that the source port compiles. It does not prove:
