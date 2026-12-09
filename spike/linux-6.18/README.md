@@ -19,7 +19,7 @@ the kernel and DTB, outside the normal Docker release pipeline.
 
 | Patch | 6.18 status |
 | --- | --- |
-| `0001-e200-device-tree.patch` | applies unchanged |
+| `0001-e200-device-tree.patch` | ported: 6.18 renamed `zynq.dtsi` to `zynq-7000.dtsi` |
 | `0002-e200-reference-clock.patch` | ported: Kconfig/Makefile context changed |
 | `0003-ulpi-select-usb-phy.patch` | dropped: 6.18 already has the needed ULPI dependency |
 | `0004-e200-dual-rx-variant.patch` | applies unchanged |
