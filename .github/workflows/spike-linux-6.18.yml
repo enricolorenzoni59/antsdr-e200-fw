@@ -1,0 +1,51 @@
+name: Spike Linux 6.18
+
+# Source-level E200 port on ADI linux-6.18.y. Builds zImage and DTBs only;
+# never uploads firmware or claims hardware qualification.
+on:
+  push:
+    branches: [spike/linux-6.18]
+    paths:
+      - spike/linux-6.18/**
+      - .github/workflows/spike-linux-6.18.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spike-linux-618-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Install cross compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-arm-linux-gnueabihf make bc bison flex libssl-dev libelf-dev
+
+      - name: Build kernel and DTBs
+        run: |
+          set -o pipefail
+          JOBS=4 ./spike/linux-6.18/build.sh 2>&1 | tee spike-linux-6.18.log
+
+      - name: Upload build outputs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: spike-linux-6.18
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            spike-linux-6.18.log
+            spike/linux-6.18/work/linux/.config
+            spike/linux-6.18/work/linux/arch/arm/boot/zImage
+            spike/linux-6.18/work/linux/arch/arm/boot/dts/xilinx/zynq-e200*.dtb
