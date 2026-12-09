@@ -51,7 +51,7 @@ SHA256 in `e200-sd-assembly.json`. It then reassembles the image from the
 vendor files and refuses to continue unless the result is byte-identical to
 the built image. Users run `e200-sd-assemble.py` (Python 3.8+, standard library
 only). It downloads the official v0.39 `e200.zip` (or takes `--vendor-zip`),
-checks the archive and member SHA256 values, restores the two files and writes
+checks the archive and member SHA256 values, restores the bitstream and writes
 `e200-sd.img` only if its SHA256 matches the built image.
 
 `THIRD-PARTY-NOTICES.tar.gz` is generated from the collected sources: every
