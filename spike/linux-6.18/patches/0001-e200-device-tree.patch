@@ -14,7 +14,7 @@ Follow-up: mark both EEE modes broken on the RTL8211F (issue #42): the GEM has
 no LPI support, and frames sent after idle were lost on the boot-time link.
 
 diff --git a/arch/arm/boot/dts/xilinx/Makefile b/arch/arm/boot/dts/xilinx/Makefile
-index 9233e539b..1fcc9ea3f 100644
+index 9233e539b192..1fcc9ea3fb85 100644
 --- a/arch/arm/boot/dts/xilinx/Makefile
 +++ b/arch/arm/boot/dts/xilinx/Makefile
 @@ -15,3 +15,5 @@ dtb-$(CONFIG_ARCH_ZYNQ) += \
@@ -25,7 +25,7 @@ index 9233e539b..1fcc9ea3f 100644
 +dtb-$(CONFIG_ARCH_ZYNQ) += zynq-e200.dtb
 diff --git a/arch/arm/boot/dts/xilinx/zynq-e200.dts b/arch/arm/boot/dts/xilinx/zynq-e200.dts
 new file mode 100644
-index 000000000..3e3700d7f
+index 000000000000..3e3700d7f7c4
 --- /dev/null
 +++ b/arch/arm/boot/dts/xilinx/zynq-e200.dts
 @@ -0,0 +1,36 @@
@@ -67,10 +67,10 @@ index 000000000..3e3700d7f
 +};
 diff --git a/arch/arm/boot/dts/xilinx/zynq-e200.dtsi b/arch/arm/boot/dts/xilinx/zynq-e200.dtsi
 new file mode 100644
-index 000000000..c601c7f4d
+index 000000000000..ecdc25407880
 --- /dev/null
 +++ b/arch/arm/boot/dts/xilinx/zynq-e200.dtsi
-@@ -0,0 +1,460 @@
+@@ -0,0 +1,458 @@
 +/*
 + * ZYNQ Pluto SDR (Z7020/AD936x)
 + *
@@ -531,7 +531,7 @@ index 000000000..c601c7f4d
 +
 diff --git a/arch/arm/configs/zynq_e200_defconfig b/arch/arm/configs/zynq_e200_defconfig
 new file mode 100644
-index 000000000..57894fb9f
+index 000000000000..57894fb9f40f
 --- /dev/null
 +++ b/arch/arm/configs/zynq_e200_defconfig
 @@ -0,0 +1,293 @@
