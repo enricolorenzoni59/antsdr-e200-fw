@@ -51,8 +51,11 @@ def main():
     a.output.mkdir(parents=True, exist_ok=False)
     for name, payload in data.items():
         (a.output / name).write_bytes(payload)
+    release = json.loads((ROOT / 'configs/release.lock.json').read_text())
+    kernel_version = release['kernel']['version']
+    buildroot = release['userspace']['buildroot']
     manifest = {'status': 'BUILT; HARDWARE UNTESTED', 'hardware_validated': False,
-                'profile': 'E200 single RX; Linux 6.12.120; BR2026.11 SDK14 Bash; iiod1; I16/Q16',
+                'profile': f'E200 single RX; Linux {kernel_version}; BR{buildroot} Bash; iiod1; I16/Q16',
                 'artifacts': {name: {'sha256': ram.sha(payload), 'bytes': len(payload)}
                               for name, payload in data.items()}}
     (a.output / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
