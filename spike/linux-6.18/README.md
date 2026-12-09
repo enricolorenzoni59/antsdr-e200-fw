@@ -26,6 +26,13 @@ the kernel and DTB, outside the normal Docker release pipeline.
 | `0005-iio-dmaengine-drain-tx.patch` | ported: 6.18 made `iio_dmaengine_buffer_abort()` static and removed the legacy cyclic #ifdef |
 | experimental page-backed RX | not included: opt-in experiment, needs a separate port |
 
+## Build result
+
+The source port builds on GitHub Actions (`Spike Linux 6.18`, run
+`48305744089`): `zImage` 4.885 MB and `zynq-e200.dtb` 18.5 KB. This proves the
+board DTS and the E200-specific patches can be ported; it does **not** prove
+that the result can stream IQ, because the ADI AD9361/cf_axi stack is absent.
+
 ## Build
 
 On Linux x86-64 with an ARM cross compiler:
