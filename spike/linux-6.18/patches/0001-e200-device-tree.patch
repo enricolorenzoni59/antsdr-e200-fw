@@ -83,8 +83,6 @@ index 000000000..c601c7f4d
 +#include <dt-bindings/gpio/gpio.h>
 +#include <dt-bindings/interrupt-controller/irq.h>
 +
-+#define AD9361_EXT_BAND_CTL_SHORTHANDS
-+#include <dt-bindings/iio/adc/adi,ad9361.h>
 +
 +/ {
 +	model = "MicroPhase ANTSDR E200 (Z7020/AD9363)";
