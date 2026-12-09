@@ -102,7 +102,11 @@ def main():
                 tar.add(source / entry, arcname=name + '/' + entry, recursive=False)
     with tarfile.open(output / 'libiio-prepared.tar.gz', 'w:gz') as tar:
         tar.add(work / 'perf/libiio1-source', arcname='libiio-prepared')
-    shutil.copy2(work / 'next/zstd-1.5.7.tar.gz', output / 'zstd-1.5.7.tar.gz')
+    zstd = json.loads((ROOT / 'configs/modernization.lock.json').read_text())['zstd']
+    zstd_archive = work / 'next' / f"zstd-{zstd['version']}.tar.gz"
+    if digest(zstd_archive) != zstd['sha256']:
+        raise ValueError('Zstandard corresponding-source archive mismatch')
+    shutil.copy2(zstd_archive, output / zstd_archive.name)
     with tarfile.open(output / 'project.tar.gz', 'w:gz') as tar:
         for name in sorted(filter(None, tracked)):
             tar.add(ROOT / name, arcname='project/' + name, recursive=False)
