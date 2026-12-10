@@ -44,11 +44,18 @@ for url in $(get '"\n".join(p["url"] for p in d["patches"])'); do
     i=$((i + 1))
 done
 
+for patch in "$project_dir"/patches/fpga/*.patch; do
+    [ -f "$patch" ] || continue
+    echo "== local $(basename "$patch")"
+    git -C "$work/hdl" apply --whitespace=nowarn "$patch"
+done
+
 cat > "$work/reports.tcl" <<'EOF'
 open_project [lindex $argv 0]
 open_run impl_1
 report_timing_summary -max_paths 20 -file [lindex $argv 1]/timing_summary.rpt
 report_utilization -file [lindex $argv 1]/utilization.rpt
+report_utilization -hierarchical -hierarchical_depth 2 -file [lindex $argv 1]/utilization_hier.rpt
 report_clock_interaction -file [lindex $argv 1]/clock_interaction.rpt
 report_cdc -file [lindex $argv 1]/cdc.rpt
 EOF
