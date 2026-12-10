@@ -47,3 +47,24 @@ The first bitstream worked at full rate but produced zero samples in decimation
 mode. The cpack channel enables must stay on the AD9361 `adc_enable_i1/q1`
 signals, as in the vendor design. Only the data path goes through the second
 FIR; RX1 FIR valid remains the common packer write strobe.
+
+## Hardware validation (2026-12-10, E200)
+
+Second iteration, run `48653625648`, bitstream SHA256 `5add6404…`. Booted on an
+E200 with the dual-RX DTB (`adi,ad9363a`, 2R2T) and the 6.12.121 E200 kernel,
+using the internal AD9361 TX->RX loopback and a DDS tone. `in_voltage_sampling_frequency`
+selects bypass (30.72 MS/s) or decimation-by-8 (3.84 MS/s).
+
+| Input | Rate | RX1 peak | RX2 peak | RX1/RX2 lag |
+| --- | ---: | ---: | ---: | ---: |
+| 5 MHz tone | 30.72 MS/s bypass | 121.5 dBFS | 121.5 dBFS | 0 |
+| 5 MHz tone | 3.84 MS/s decimated | 51.5 dBFS | 51.5 dBFS | 0 |
+| 100 kHz tone | 3.84 MS/s decimated | 114.5 dBFS | 114.5 dBFS | 0 |
+
+The 5 MHz stopband tone is suppressed by about **70 dB** in decimation mode, and
+RX1/RX2 match in amplitude and sample alignment. The first iteration (cpack
+channel enables taken from the FIR outputs) produced zero samples in decimation
+mode; keeping the raw AD9361 enables fixed it.
+
+This validates the symmetric FIR data path, not RF sensitivity or ADS-B
+reception. Those still need an antenna/signal generator and a host decoder.
