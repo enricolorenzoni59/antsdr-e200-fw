@@ -40,3 +40,10 @@ payload changed as expected (`4d455b03…` vs v0.39 `05f2b070…`).
 This proves implementation feasibility, not functional correctness. Still
 needed: simulation of valid/latency alignment, then a hardware test with the
 bitstream (which stays on the runner for licensing reasons).
+
+## Iteration 2: keep the raw channel enables
+
+The first bitstream worked at full rate but produced zero samples in decimation
+mode. The cpack channel enables must stay on the AD9361 `adc_enable_i1/q1`
+signals, as in the vendor design. Only the data path goes through the second
+FIR; RX1 FIR valid remains the common packer write strobe.
