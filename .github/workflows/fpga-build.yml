@@ -13,6 +13,10 @@ on:
         required: true
         default: main
         type: string
+      experimental:
+        description: Apply experimental patches from patches/fpga (issue #69)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -26,6 +30,8 @@ jobs:
   bitstream:
     runs-on: [self-hosted, linux, x64, e200-build]
     timeout-minutes: 360
+    env:
+      E200_FPGA_EXPERIMENTAL: ${{ inputs.experimental && '1' || '0' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
