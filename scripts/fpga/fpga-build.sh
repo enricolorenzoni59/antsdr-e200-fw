@@ -44,11 +44,15 @@ for url in $(get '"\n".join(p["url"] for p in d["patches"])'); do
     i=$((i + 1))
 done
 
-for patch in "$project_dir"/patches/fpga/*.patch; do
-    [ -f "$patch" ] || continue
-    echo "== local $(basename "$patch")"
-    git -C "$work/hdl" apply --whitespace=nowarn "$patch"
-done
+if [ "${E200_FPGA_EXPERIMENTAL:-0}" = 1 ]; then
+    for patch in "$project_dir"/patches/fpga/*.patch; do
+        [ -f "$patch" ] || continue
+        echo "== local $(basename "$patch")"
+        git -C "$work/hdl" apply --whitespace=nowarn "$patch"
+    done
+else
+    echo "== experimental FPGA patches disabled (E200_FPGA_EXPERIMENTAL=1 to enable)"
+fi
 
 cat > "$work/reports.tcl" <<'EOF'
 open_project [lindex $argv 0]

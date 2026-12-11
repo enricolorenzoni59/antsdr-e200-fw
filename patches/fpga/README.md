@@ -1,7 +1,9 @@
 # FPGA experiments
 
 These patches are applied after the vendor HDL patch in
-`configs/fpga.lock.json`. They are experimental: the resulting bitstream is
+`configs/fpga.lock.json`, but only when `E200_FPGA_EXPERIMENTAL=1`. The default
+`fpga-build.sh` still reproduces the vendor v0.39 payload. The workflow exposes
+the same switch as the `experimental` dispatch input. The resulting bitstream is
 kept on the self-hosted runner and is not published.
 
 ## `0001-e200-rx2-fir.patch`
