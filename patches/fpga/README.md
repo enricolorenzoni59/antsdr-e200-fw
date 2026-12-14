@@ -11,7 +11,9 @@ top of the open ADI HDL. No MicroPhase HDL is used.
   (ADIBSD) and configured from the public E200 schematic
   `ANT-E200_Public.pdf`.
 - Licenses: ADI files keep their ADIBSD headers; our files are
-  `GPL-3.0-or-later`.
+  `GPL-3.0-or-later`. `configs/hdl-provenance.json` records the origin and
+  license of every added file, and `scripts/fpga/check-provenance.py` checks it
+  together with the SPDX headers (`python3 scripts/fpga/check-provenance.py .`).
 
 The patch series is applied by `scripts/fpga/fpga-build.sh` after the patches
 listed in the lock file. The resulting bitstream may be published: every input
@@ -50,4 +52,5 @@ gone and this is a different project. The bitstream stays on the runner in
 `~/fpga-builds/49259937608` until the hardware test.
 
 Provenance check: 5 HDL files, all under `projects/e200`, all with an
-allowlisted SPDX identifier.
+allowlisted SPDX identifier and one matching entry in
+`configs/hdl-provenance.json`.

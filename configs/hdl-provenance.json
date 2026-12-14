@@ -1,0 +1,31 @@
+{
+  "description": "Licence provenance of every file added by patches/fpga/*.patch (issue #78).",
+  "note": "system_bd.tcl and system_top.v are derived from ADI projects/pluto at commit 065c8f186ef87ff049d279ed5859ee8d97d91808 (ADIBSD). The files in this manifest, including those two, are our own GPL-3.0-or-later files and not copies of the ADI sources.",
+  "files": [
+    {
+      "path": "projects/e200/Makefile",
+      "origin": "ours",
+      "license": "GPL-3.0-or-later"
+    },
+    {
+      "path": "projects/e200/system_bd.tcl",
+      "origin": "ours",
+      "license": "GPL-3.0-or-later"
+    },
+    {
+      "path": "projects/e200/system_constr.xdc",
+      "origin": "ours",
+      "license": "GPL-3.0-or-later"
+    },
+    {
+      "path": "projects/e200/system_project.tcl",
+      "origin": "ours",
+      "license": "GPL-3.0-or-later"
+    },
+    {
+      "path": "projects/e200/system_top.v",
+      "origin": "ours",
+      "license": "GPL-3.0-or-later"
+    }
+  ]
+}
