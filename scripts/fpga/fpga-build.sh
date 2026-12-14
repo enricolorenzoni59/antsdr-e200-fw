@@ -44,6 +44,14 @@ for url in $(get '"\n".join(p["url"] for p in d["patches"])'); do
     i=$((i + 1))
 done
 
+# The E200 board project and the local experiments are part of the design
+# (issue #78): apply them unconditionally after the lock patches.
+for patch in "$project_dir"/patches/fpga/*.patch; do
+    [ -f "$patch" ] || continue
+    echo "== local $(basename "$patch")"
+    git -C "$work/hdl" apply --whitespace=nowarn "$patch"
+done
+
 cat > "$work/reports.tcl" <<'EOF'
 open_project [lindex $argv 0]
 open_run impl_1
@@ -87,7 +95,7 @@ docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp \
 
 python3 "$project_dir/scripts/fpga/bitinfo.py" "$output/system_top.bit" > "$output/bitinfo.json"
 (cd "$output" && if [ -f system_top.xsa ]; then sha256sum system_top.bit system_top.xsa; else sha256sum system_top.bit; fi > SHA256SUMS)
-expected=$(get 'd["expected"]["official_payload_sha256"]')
+expected=$(get 'd.get("expected", {}).get("official_payload_sha256", "")')
 payload=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["payload_sha256"])' "$output/bitinfo.json")
 python3 - "$output" "$elapsed" "$payload" "$expected" "$hdl_commit" "$version" <<'EOF'
 import json, sys
@@ -95,7 +103,8 @@ out, elapsed, payload, expected, hdl, version = sys.argv[1:]
 timing = open(out + '/timing_summary.rpt').read() if __import__('os').path.exists(out + '/timing_summary.rpt') else ''
 met = 'All user specified timing constraints are met.' in timing
 summary = {'elapsed_s': int(elapsed), 'vivado': version, 'hdl_commit': hdl, 'payload_sha256': payload,
-           'reproduces_v039': payload == expected, 'timing_met': met if timing else None}
+           'reproduces_v039': (payload == expected) if expected else None,
+           'timing_met': met if timing else None}
 json.dump(summary, open(out + '/summary.json', 'w'), indent=1)
 print(json.dumps(summary, indent=1))
 EOF
