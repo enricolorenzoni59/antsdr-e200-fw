@@ -107,7 +107,29 @@ native libiio 1.0 requests **262,144 samples (1 MiB)**; legacy 0.26 requests
 **2,097,152 samples (8 MiB)**. Legacy 1 MiB requests overflowed at that rate.
 Client recovery and final reconnections also passed. See the exact image hash
 and remaining checks in [qualification status](docs/release-status.md).
-TX, dual RX and QSPI flashing are outside the initial release scope.
+TX and QSPI flashing are outside the initial release scope.
+
+## Choose 1R1T or 2R2T
+
+The image contains both device trees. The default is **single RX** (1R1T,
+`adi,ad9364`): `cf-ad9361-lpc` exposes RX1 I/Q only. To enable **dual RX**
+(2R2T, `adi,ad9363a`), edit one line on the FAT partition and reboot:
+
+```text
+/e200.cfg:  e200_2r2t=1
+```
+
+No reflash and no runtime driver switch: the mode is read from the device tree
+at probe. The dual-RX path is experimental until it passes the four-channel
+qualification. `scripts/flash/e200-flash.py` writes the image, verifies it and
+sets the configuration:
+
+```sh
+sudo python3 e200-flash.py --image e200-sd.img.xz --target /dev/sdc --configuration 2r2t
+```
+
+Tradeoffs (power/heat, 8 bytes/sample, TX2) and the manual procedure are in
+[flash and RX mode](docs/flash.md).
 
 Development defaults: **192.168.1.10**, SSH **root/analog**, unauthenticated IIO.
 Use a trusted receiver LAN and preserve the original recovery card.

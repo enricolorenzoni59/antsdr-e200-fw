@@ -55,14 +55,23 @@ def verify_fit(data, expected):
             raise ValueError('Wrong FIT hash algorithm')
         if props[('/images/' + name + '/hash@1', 'value')] != bytes.fromhex(ram.sha(payload)):
             raise ValueError('FIT SHA-256 mismatch: ' + name)
-    for role, image in {'kernel':'linux_kernel@1', 'fdt':'fdt@1', 'ramdisk':'ramdisk@1', 'fpga':'fpga@1'}.items():
-        if props[('/configurations/config@0', role)] != image.encode() + b'\0':
-            raise ValueError('Wrong FIT configuration reference')
-    for role, image in {'kernel':'linux_kernel@1', 'fdt':'fdt@1', 'ramdisk':'ramdisk@1'}.items():
-        if props.get(('/configurations/config@1', role)) != image.encode() + b'\0':
-            raise ValueError('Wrong FIT configuration reference')
-    if ('/configurations/config@1', 'fpga') in props:
-        raise ValueError('FIT config@1 must not load the FPGA')
+    configs = {
+        'config@0': ('fdt@1', True),
+        'config@1': ('fdt@1', False),
+        'config@2': ('fdt@2', False),
+        'config@3': ('fdt@2', True),
+    }
+    for config, (fdt, has_fpga) in configs.items():
+        base = '/configurations/' + config
+        for role, image in (('kernel', 'linux_kernel@1'), ('fdt', fdt),
+                            ('ramdisk', 'ramdisk@1')):
+            if props.get((base, role)) != image.encode() + b'\0':
+                raise ValueError('Wrong FIT configuration reference: ' + config)
+        if has_fpga:
+            if props.get((base, 'fpga')) != b'fpga@1\0':
+                raise ValueError('Wrong FIT FPGA reference: ' + config)
+        elif (base, 'fpga') in props:
+            raise ValueError('FIT config must not load the FPGA: ' + config)
     if props[('/configurations', 'default')] != b'config@0\0':
         raise ValueError('Wrong FIT default')
 
@@ -80,8 +89,9 @@ def main():
     if args.output.exists():
         parser.error('Output must be a new directory')
     recorded = json.loads(args.input_manifest.read_text())
-    if set(recorded['artifacts']) != {'uImage', 'rootfs.cpio.uboot', 'system_top.bit', 'zynq-e200-ram.dtb'}:
-        raise ValueError('Input manifest must identify exactly the four RAM package artifacts')
+    if set(recorded['artifacts']) != {'uImage', 'rootfs.cpio.uboot', 'system_top.bit',
+                                      'zynq-e200-ram.dtb', 'zynq-e200-dual-rx-ram.dtb'}:
+        raise ValueError('Input manifest must identify exactly the five RAM package artifacts')
     inputs = {name: ram.checked_file(args.ram_package/name, info['sha256'])
               for name, info in recorded['artifacts'].items()}
     # Our U-Boot SPL (as BOOT.bin) and U-Boot, built reproducibly from configs/u-boot.lock.json.
@@ -98,25 +108,31 @@ def main():
         (evidence/log).write_bytes(result.stderr if binary else result.stdout + result.stderr)
         result.check_returncode()
         return result.stdout
-    (source/'trial.dtb').write_bytes(inputs['zynq-e200-ram.dtb'])
-    text = run([args.dtc, '-I', 'dtb', '-O', 'dts', source/'trial.dtb'], 'dtc-decompile.log').decode()
-    text += '\n&{/chosen} { bootargs = "' + bootargs + '"; };\n'
-    (source/'development.dts').write_text(text)
-    dtb = run([args.dtc, '-I', 'dts', '-O', 'dtb', source/'development.dts'], 'dtc-compile.log', binary=True)
-    old = ram.fdt_properties(inputs['zynq-e200-ram.dtb'])
-    expected = dict(old[1]); expected[('/chosen', 'bootargs')] = bootargs.encode() + b'\0'
-    if ram.fdt_properties(dtb) != (old[0], expected, old[2]):
-        raise ValueError('Unexpected device-tree change')
-    for path in ram.DISABLED:
-        if expected[(path, 'status')] != b'disabled\0':
-            raise ValueError('Persistent storage unexpectedly enabled')
-    payloads = {'linux_kernel@1': inputs['uImage'][64:], 'fdt@1': dtb,
+    def development_dtb(name, stem):
+        (source/stem).write_bytes(inputs[name])
+        text = run([args.dtc, '-I', 'dtb', '-O', 'dts', source/stem], 'dtc-decompile-' + stem + '.log').decode()
+        text += '\n&{/chosen} { bootargs = "' + bootargs + '"; };\n'
+        dts = source/(stem + '.dts'); dts.write_text(text)
+        dtb = run([args.dtc, '-I', 'dts', '-O', 'dtb', dts], 'dtc-compile-' + stem + '.log', binary=True)
+        old = ram.fdt_properties(inputs[name])
+        expected = dict(old[1]); expected[('/chosen', 'bootargs')] = bootargs.encode() + b'\0'
+        if ram.fdt_properties(dtb) != (old[0], expected, old[2]):
+            raise ValueError('Unexpected device-tree change: ' + name)
+        for path in ram.DISABLED:
+            if expected[(path, 'status')] != b'disabled\0':
+                raise ValueError('Persistent storage unexpectedly enabled')
+        return dtb
+    single_dtb = development_dtb('zynq-e200-ram.dtb', 'trial-single.dtb')
+    dual_dtb = development_dtb('zynq-e200-dual-rx-ram.dtb', 'trial-dual.dtb')
+    payloads = {'linux_kernel@1': inputs['uImage'][64:], 'fdt@1': single_dtb,
+                'fdt@2': dual_dtb,
                 'ramdisk@1': inputs['rootfs.cpio.uboot'][64:], 'fpga@1': inputs['system_top.bit']}
     if payloads['linux_kernel@1'][36:40] != bytes.fromhex('18286f01'):
         raise ValueError('Not an ARM zImage')
     if not gzip.decompress(payloads['ramdisk@1']).startswith(b'070701'):
         raise ValueError('Not a gzip CPIO ramdisk')
-    image_types = {'linux_kernel@1':'kernel', 'fdt@1':'flat_dt', 'ramdisk@1':'ramdisk', 'fpga@1':'fpga'}
+    image_types = {'linux_kernel@1':'kernel', 'fdt@1':'flat_dt', 'fdt@2':'flat_dt',
+                   'ramdisk@1':'ramdisk', 'fpga@1':'fpga'}
     nodes = []
     for name, data in payloads.items():
         filename = name.replace('@', '-') + '.bin'; (source/filename).write_bytes(data)
@@ -135,11 +151,16 @@ def main():
     #address-cells = <1>;
     images { ''' + '\n'.join(nodes) + ''' };
     configurations { default = "config@0";
-        config@0 { description = "E200 single RX development; boot untested";
+        config@0 { description = "E200 single RX with FPGA (QSPI)";
             kernel = "linux_kernel@1"; fdt = "fdt@1";
             ramdisk = "ramdisk@1"; fpga = "fpga@1"; };
-        config@1 { description = "E200 without FPGA; U-Boot loads fpga@1 with fpga loadb first";
+        config@1 { description = "E200 single RX, no FPGA (SD 1R1T)";
             kernel = "linux_kernel@1"; fdt = "fdt@1"; ramdisk = "ramdisk@1"; };
+        config@2 { description = "E200 dual RX, no FPGA (SD 2R2T)";
+            kernel = "linux_kernel@1"; fdt = "fdt@2"; ramdisk = "ramdisk@1"; };
+        config@3 { description = "E200 dual RX with FPGA (QSPI 2R2T)";
+            kernel = "linux_kernel@1"; fdt = "fdt@2";
+            ramdisk = "ramdisk@1"; fpga = "fpga@1"; };
     };
 };
 '''
@@ -156,14 +177,17 @@ def main():
     sd = out/'sd-files'; sd.mkdir()
     for name, data in boot_files.items(): (sd/name).write_bytes(data)
     (sd/'e200.itb').write_bytes(fit)
+    (sd/'e200.cfg').write_text('e200_2r2t=0\n')
     # bootm in U-Boot 2026.10 programs a FIT bitstream smaller than the device (ours is
     # compressed) as partial: no PL reset and no post-configuration. fpga loadb always does
     # a full load, so the SD U-Boot loads the bitstream itself and boots config@1. The QSPI
     # recipe for the MicroPhase U-Boot keeps config@0.
-    sdboot = ('if mmcinfo && fatload mmc 0:1 0x02080000 e200.itb'
-              ' && imxtract 0x02080000 fpga@1 0x0f000000'
+    sdboot = ('if mmcinfo && fatload mmc 0:1 0x02080000 e200.itb; then '
+              'if fatload mmc 0:1 0x02100000 e200.cfg; then env import -t 0x02100000 ${filesize}; fi; '
+              'if test "${e200_2r2t}" = "1"; then setenv fitcfg config@2; else setenv fitcfg config@1; fi; '
+              'if imxtract 0x02080000 fpga@1 0x0f000000'
               ' && fpga loadb 0 0x0f000000 ${filesize}; '
-              'then bootm 0x02080000#config@1; fi')
+              'then bootm 0x02080000#${fitcfg}; fi; fi')
     sd_env = ('bootdelay=3\nbootargs=' + bootargs + '\n'
               'fdt_high=0x20000000\ninitrd_high=0x20000000\n'
               'e200_sdboot=' + sdboot + '\n'
@@ -182,7 +206,7 @@ def main():
             if forbidden in commands: raise ValueError('Unexpected persistent operation')
     genconfig = '''image boot.vfat {
   vfat { extraargs = "-F 32 -i 45323030 -n E200BOOT"
-    files = { "BOOT.bin", "u-boot.img", "e200.itb", "uEnv.txt" }
+    files = { "BOOT.bin", "u-boot.img", "e200.itb", "uEnv.txt", "e200.cfg" }
   }
   size = 128M
 }
@@ -204,7 +228,7 @@ image e200-sd.img {
     if (start, sectors) != (2048, 128*1024*1024//512) or disk.stat().st_size < (start+sectors)*512:
         raise ValueError('Invalid SD partition bounds')
     extracted = evidence/'fat-readback'; extracted.mkdir()
-    for name in ('BOOT.bin', 'u-boot.img', 'e200.itb', 'uEnv.txt'):
+    for name in ('BOOT.bin', 'u-boot.img', 'e200.itb', 'uEnv.txt', 'e200.cfg'):
         run([args.tools/'mcopy', '-i', str(disk)+'@@1048576', '::/'+name, extracted/name], 'readback-'+name+'.log')
         if (extracted/name).read_bytes() != (sd/name).read_bytes():
             raise ValueError('SD readback mismatch: ' + name)

@@ -1,5 +1,7 @@
 {
   "board": "ANTSDR E200",
   "dtb_sha256": "87e1bddcae30e9bed3982eb263b4da62807cd19bbc1071458f57e7c8d6706488",
-  "source": "Pinned E200 device tree with retained vendor FPGA; changes require board review."
+  "source": "Pinned E200 device tree with retained vendor FPGA; changes require board review.",
+  "dual_dtb_sha256": null,
+  "dual_dtb_note": "Experimental zynq-e200-dual-rx.dtb; its hash is recorded in the RAM manifest until the four-channel path is qualified."
 }
