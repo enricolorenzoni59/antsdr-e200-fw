@@ -1,4 +1,4 @@
-From 90bb9dc26d7b9bd57492c7850ac2defcd1a8e558 Mon Sep 17 00:00:00 2001
+From 04fb07b66f6edd15c8c39e2557d17fb81df97b1e Mon Sep 17 00:00:00 2001
 From: Enrico Lorenzoni <enricolorenzoni59@gmail.com>
 Date: Mon, 14 Dec 2026 09:57:54 +0000
 Subject: [PATCH] hd: add our own E200 project
@@ -18,13 +18,13 @@ Subject: [PATCH] hd: add our own E200 project
 
 diff --git a/projects/e200/Makefile b/projects/e200/Makefile
 new file mode 100644
-index 0000000..cb1db14
+index 0000000..f34b993
 --- /dev/null
 +++ b/projects/e200/Makefile
 @@ -0,0 +1,25 @@
 +####################################################################################
 +## Copyright (C) 2026 Enrico Lorenzoni
-+### SPDX short identifier: GPL-3.0-or-later
++### SPDX-License-Identifier: GPL-3.0-or-later
 +##
 +## E200 project dependencies. Derived from the ADI "pluto" project (ADIBSD).
 +####################################################################################
@@ -49,13 +49,13 @@ index 0000000..cb1db14
 +include ../scripts/project-xilinx.mk
 diff --git a/projects/e200/system_bd.tcl b/projects/e200/system_bd.tcl
 new file mode 100644
-index 0000000..dc38bf4
+index 0000000..a39d1e2
 --- /dev/null
 +++ b/projects/e200/system_bd.tcl
 @@ -0,0 +1,375 @@
 +###############################################################################
 +## Copyright (C) 2026 Enrico Lorenzoni
-+### SPDX short identifier: GPL-3.0-or-later
++### SPDX-License-Identifier: GPL-3.0-or-later
 +##
 +## E200 board design. Derived from the ADI "pluto" project
 +## (projects/pluto, SPDX ADIBSD) and configured from the public E200
@@ -430,13 +430,13 @@ index 0000000..dc38bf4
 +ad_cpu_interrupt ps-12 mb-12 axi_ad9361_dac_dma/irq
 diff --git a/projects/e200/system_constr.xdc b/projects/e200/system_constr.xdc
 new file mode 100644
-index 0000000..56073bd
+index 0000000..6b8818c
 --- /dev/null
 +++ b/projects/e200/system_constr.xdc
 @@ -0,0 +1,119 @@
 +###############################################################################
 +## Copyright (C) 2026 Enrico Lorenzoni
-+### SPDX short identifier: GPL-3.0-or-later
++### SPDX-License-Identifier: GPL-3.0-or-later
 +##
 +## E200 pin and clock constraints, written from the public E200 schematic
 +## ANT-E200_Public.pdf. Signal groups are kept together on purpose so each
@@ -555,13 +555,13 @@ index 0000000..56073bd
 +set_false_path -from [get_pins {i_system_wrapper/system_i/axi_ad9361/inst/i_tx/i_up_dac_common/up_dac_gpio_out_int_reg[0]/C}]
 diff --git a/projects/e200/system_project.tcl b/projects/e200/system_project.tcl
 new file mode 100644
-index 0000000..8b28830
+index 0000000..1d81499
 --- /dev/null
 +++ b/projects/e200/system_project.tcl
 @@ -0,0 +1,22 @@
 +###############################################################################
 +## Copyright (C) 2026 Enrico Lorenzoni
-+### SPDX short identifier: GPL-3.0-or-later
++### SPDX-License-Identifier: GPL-3.0-or-later
 +##
 +## E200 project. Derived from the ADI "pluto" project (ADIBSD), configured
 +## from the public E200 schematic ANT-E200_Public.pdf. No vendor HDL is used.

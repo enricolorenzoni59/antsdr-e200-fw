@@ -8,6 +8,7 @@
 set -eu
 project_dir=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 lock=$project_dir/configs/fpga.lock.json
+python3 "$project_dir/scripts/fpga/check-provenance.py" "$project_dir"
 output=$(mkdir -p "$1" && cd "$1" && pwd)
 jobs=${E200_FPGA_JOBS:-2}
 
