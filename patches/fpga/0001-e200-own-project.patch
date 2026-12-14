@@ -1,15 +1,15 @@
-From 04fb07b66f6edd15c8c39e2557d17fb81df97b1e Mon Sep 17 00:00:00 2001
+From 01a45fcfb8f583b4fe85b6ce6bffcca9b67b4e0e Mon Sep 17 00:00:00 2001
 From: Enrico Lorenzoni <enricolorenzoni59@gmail.com>
 Date: Mon, 14 Dec 2026 09:57:54 +0000
 Subject: [PATCH] hd: add our own E200 project
 
 ---
- projects/e200/Makefile           |  25 +++
- projects/e200/system_bd.tcl      | 375 +++++++++++++++++++++++++++++++
+ projects/e200/Makefile           |  25 ++
+ projects/e200/system_bd.tcl      | 389 +++++++++++++++++++++++++++++++
  projects/e200/system_constr.xdc  | 119 ++++++++++
  projects/e200/system_project.tcl |  22 ++
  projects/e200/system_top.v       | 174 ++++++++++++++
- 5 files changed, 715 insertions(+)
+ 5 files changed, 729 insertions(+)
  create mode 100644 projects/e200/Makefile
  create mode 100644 projects/e200/system_bd.tcl
  create mode 100644 projects/e200/system_constr.xdc
@@ -49,10 +49,10 @@ index 0000000..f34b993
 +include ../scripts/project-xilinx.mk
 diff --git a/projects/e200/system_bd.tcl b/projects/e200/system_bd.tcl
 new file mode 100644
-index 0000000..a39d1e2
+index 0000000..b78ca48
 --- /dev/null
 +++ b/projects/e200/system_bd.tcl
-@@ -0,0 +1,375 @@
+@@ -0,0 +1,389 @@
 +###############################################################################
 +## Copyright (C) 2026 Enrico Lorenzoni
 +### SPDX-License-Identifier: GPL-3.0-or-later
@@ -276,6 +276,8 @@ index 0000000..a39d1e2
 +
 +ad_add_decimation_filter "rx_fir_decimator" 8 2 1 {61.44} {61.44} \
 +                         "$ad_hdl_dir/library/util_fir_int/coefile_int.coe"
++ad_add_decimation_filter "rx2_fir_decimator" 8 2 1 {61.44} {61.44} \
++                         "$ad_hdl_dir/library/util_fir_int/coefile_int.coe"
 +ad_ip_instance xlslice decim_slice
 +ad_ip_instance util_cpack2 cpack
 +
@@ -309,9 +311,21 @@ index 0000000..a39d1e2
 +ad_connect axi_ad9361/rst cpack/reset
 +
 +ad_connect axi_ad9361/adc_enable_i1 cpack/enable_2
-+ad_connect axi_ad9361/adc_data_i1 cpack/fifo_wr_data_2
 +ad_connect axi_ad9361/adc_enable_q1 cpack/enable_3
-+ad_connect axi_ad9361/adc_data_q1 cpack/fifo_wr_data_3
++
++ad_connect axi_ad9361/l_clk rx2_fir_decimator/aclk
++
++ad_connect axi_ad9361/adc_valid_i1 rx2_fir_decimator/valid_in_0
++ad_connect axi_ad9361/adc_enable_i1 rx2_fir_decimator/enable_in_0
++ad_connect axi_ad9361/adc_data_i1 rx2_fir_decimator/data_in_0
++ad_connect axi_ad9361/adc_valid_q1 rx2_fir_decimator/valid_in_1
++ad_connect axi_ad9361/adc_enable_q1 rx2_fir_decimator/enable_in_1
++ad_connect axi_ad9361/adc_data_q1 rx2_fir_decimator/data_in_1
++
++ad_connect cpack/fifo_wr_data_2 rx2_fir_decimator/data_out_0
++ad_connect cpack/fifo_wr_data_3 rx2_fir_decimator/data_out_1
++
++ad_connect rx2_fir_decimator/active decim_slice/Dout
 +
 +ad_connect cpack/enable_0 rx_fir_decimator/enable_out_0
 +ad_connect cpack/enable_1 rx_fir_decimator/enable_out_1
