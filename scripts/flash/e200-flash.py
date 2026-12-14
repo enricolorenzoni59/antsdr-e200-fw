@@ -71,7 +71,7 @@ def macos_info(target):
     out = subprocess.run(['diskutil', 'info', '-plist', target],
                          capture_output=True, check=True).stdout
     info = plistlib.loads(out)
-    whole = info.get('Whole', False)
+    whole = info.get('WholeDisk', False) or info.get('Whole', False)
     removable = info.get('RemovableMedia', False) or info.get('Ejectable', False)
     model = info.get('MediaName') or info.get('DeviceModel') or 'unknown'
     size = info.get('TotalSize') or info.get('Size') or 0
