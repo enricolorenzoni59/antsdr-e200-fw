@@ -84,3 +84,20 @@ a rebuilt FIT. That will be part of the release image work.
 
 One capture of the decimated 5 MHz case came back all zero because the cyclic
 DDS writer had not started yet; a repeated capture produced the table above.
+
+## Dual-RX hardware validation (2026-12-14)
+
+Second bitstream (`49284162455`, payload `492b98d3…`, RX2 FIR included),
+booted with the dual-RX device tree (`adi,ad9363a`) in a FIT. `cf-ad9361-lpc`
+exposes **4 channels**; internal TX->RX loopback, DDS tones:
+
+| Input | RX rate | RX1 | RX2 | Lag |
+| --- | ---: | ---: | ---: | ---: |
+| 5 MHz | 30.72 MS/s bypass | -24.7 dBFS | -24.7 dBFS | 0 |
+| 5 MHz | 3.84 MS/s decimated | -94.7 dBFS | -94.7 dBFS | 0 |
+| 100 kHz | 3.84 MS/s decimated | -31.8 dBFS | -31.8 dBFS | 0 |
+
+Both channels reject the 5 MHz stopband tone by about 70 dB and pass 100 kHz,
+with identical amplitude and zero sample lag. Driving **only TX2** (channels 2/3
+of the DDS buffer) produced RMS 1024 on RX2 and 0.0 on RX1, proving that RX2 is
+an independent ADC/FIR/cpack path and not a copy of RX1.
