@@ -29,3 +29,25 @@ file has a known copyright holder and license.
 ## Validation status
 
 First build: not yet run. The project is the result of Phase 1 of issue #78.
+
+## First build (run 49259937608, 2026-12-14)
+
+Vivado 2023.2 on `heymman`, ADI HDL `065c8f18` plus
+`0001-e200-own-project.patch`, no vendor patch. Build time 1455 s.
+
+| Resource | v0.39 vendor | our project | Delta |
+| --- | ---: | ---: | ---: |
+| LUT | 12,710 | 11,988 | -722 |
+| Registers | 22,033 | 21,362 | -671 |
+| DSP | 72 | 72 | 0 |
+| BRAM tiles | 2 | 2 | 0 |
+| WNS | +0.248 ns | +0.248 ns | unchanged |
+| WHS | +0.026 ns | +0.040 ns | +0.014 ns |
+
+Timing is met with no failing endpoints. The configuration payload is
+`b3952afb…`, different from v0.39 (`05f2b070…`) as expected: the VCXO block is
+gone and this is a different project. The bitstream stays on the runner in
+`~/fpga-builds/49259937608` until the hardware test.
+
+Provenance check: 5 HDL files, all under `projects/e200`, all with an
+allowlisted SPDX identifier.
