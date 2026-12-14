@@ -54,3 +54,33 @@ gone and this is a different project. The bitstream stays on the runner in
 Provenance check: 5 HDL files, all under `projects/e200`, all with an
 allowlisted SPDX identifier and one matching entry in
 `configs/hdl-provenance.json`.
+
+## Hardware validation (2026-12-14, E200)
+
+Bitstream from run `49259937608` (`60da2779…`), loaded with `loadx` and
+`fpga loadb` on a powered E200. Boot used the board's `e200.itb` with
+`bootm 0x02080000#config@1` and
+`initcall_blacklist=lpf1600_driver_init`: the vendor device tree still has
+`/mp5660`, and the `microphase,ad5660` driver writes to `0x43c00000` at probe,
+which does not exist in this bitstream and hangs the boot. The kernel is
+6.12.121 and the device tree is the stock `adi,ad9364` (1R1T), so only RX1 is
+exposed even though the FPGA packs four channels.
+
+Internal TX->RX loopback, DDS tone at 30.72 MS/s, RX1 I/Q:
+
+| Input | RX rate | RMS | Peak | Level |
+| --- | ---: | ---: | ---: | ---: |
+| 5 MHz | 30.72 MS/s bypass | 1024 | 5.0025 MHz | -25.9 dBFS |
+| 5 MHz | 3.84 MS/s decimated | 5.25 | 1.53 MHz | -94.5 dBFS |
+| 100 kHz | 3.84 MS/s decimated | 511.8 | 97.5 kHz | -31.8 dBFS |
+
+The 5 MHz stopband tone is suppressed by about 69 dB in decimation mode and the
+100 kHz tone passes. `cf_axi_adc 79020000.cf-ad9361-lpc: ADI AIM (10.03.)`
+probes, and the IIO core reports `in_voltage_sampling_frequency_available`
+`30720000 3840000`, so the /8 decimation path is present.
+
+RX2 is not validated yet: it needs the `adi,ad9363a` dual-RX device tree inside
+a rebuilt FIT. That will be part of the release image work.
+
+One capture of the decimated 5 MHz case came back all zero because the cyclic
+DDS writer had not started yet; a repeated capture produced the table above.
