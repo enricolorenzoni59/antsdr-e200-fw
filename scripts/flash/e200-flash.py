@@ -19,6 +19,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
 
 FAT_OFFSET = 1 << 20          # the image puts the FAT partition at 1 MiB
@@ -109,6 +111,12 @@ def target_info(target):
     if sys.platform.startswith('linux'):
         return linux_info(target)
     raise SystemExit('Only Linux and macOS are supported by this tool')
+
+
+def raw_device(target):
+    if sys.platform == 'darwin':
+        return target.replace('/dev/disk', '/dev/rdisk')
+    return target
 
 
 def unmount(target):
@@ -241,10 +249,26 @@ def main():
             answer = input('type WRITE to overwrite the target: ')
             if answer != 'WRITE':
                 raise SystemExit('aborted')
-        unmount(args.target)
-        write_image(image, args.target)
-        verify(args.target, image, digest)
-        write_config(args.target, args.configuration)
+        target = raw_device(args.target)
+        stop = threading.Event()
+
+        def unmount_loop():
+            # macOS mounts the new FAT as soon as it appears and writes its
+            # metadata; keep it unmounted while writing and verifying.
+            while not stop.is_set():
+                unmount(target)
+                time.sleep(0.2)
+
+        helper = threading.Thread(target=unmount_loop, daemon=True)
+        if sys.platform == 'darwin':
+            helper.start()
+        try:
+            unmount(target)
+            write_image(image, target)
+            verify(target, image, digest)
+        finally:
+            stop.set()
+        write_config(target, args.configuration)
         eject(args.target)
         print(f'flashed; e200.cfg set to {CONFIGURATIONS[args.configuration][1]}')
     finally:
