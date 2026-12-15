@@ -1,24 +1,24 @@
 --- a/arch/arm/boot/dts/xilinx/zynq-e200.dtsi
 +++ b/arch/arm/boot/dts/xilinx/zynq-e200.dtsi
-@@ -49,9 +49,6 @@
+@@ -47,10 +47,6 @@
+ 		reg = <0xe0002000 0x1000>;
+ 		view-port = <0x0170>;
  		drv-vbus;
- 	};
- 	
+-	};
+-	
 -	mp5660 {
 -		compatible = "microphase,ad5660";
--	};
- 	gpio{
- 		compatible = "microphase,mpiio";
  	};
-@@ -219,11 +216,6 @@
- 			dma-names = "tx";
- 			adi,axi-interpolation-core-available;
+ };
+ 
+@@ -215,10 +211,6 @@
  			adi,axi-dds-default-scale = <0>;
--		};
--
+ 		};
+ 
 -		mwipcore@43c00000 {
 -			compatible = "mathworks,mwipcore-axi4lite-v1.00";
 -			reg = <0x43c00000 0xffff>;
- 		};
+-		};
  	};
  };
+ 
