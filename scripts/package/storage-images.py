@@ -183,7 +183,7 @@ def main():
     # a full load, so the SD U-Boot loads the bitstream itself and boots config@1. The QSPI
     # recipe for the MicroPhase U-Boot keeps config@0.
     sdboot = ('if mmcinfo && fatload mmc 0:1 0x02080000 e200.itb; then '
-              'if fatload mmc 0:1 0x1f000000 e200.cfg; then env import -t 0x1f000000 ${filesize}; fi; '
+              'if fatload mmc 0:1 0x03f00000 e200.cfg; then env import -t 0x03f00000 ${filesize}; fi; '
               'if test "${e200_2r2t}" = "1"; then setenv fitcfg config@2; else setenv fitcfg config@1; fi; '
               'if imxtract 0x02080000 fpga@1 0x0f000000'
               ' && fpga loadb 0 0x0f000000 ${filesize}; '
