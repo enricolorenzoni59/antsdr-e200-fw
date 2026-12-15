@@ -2,6 +2,7 @@
 """Assemble newly built inputs; structural validity is not hardware qualification."""
 import argparse
 import importlib.util
+import os
 import json
 from pathlib import Path
 import subprocess
@@ -32,6 +33,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     for name in ('kernel', 'rootfs', 'fpga', 'output'):
         p.add_argument('--' + name, type=Path, required=True)
+    p.add_argument('--fpga-sha256', default='c73eb2787b0afbe8af1081be4cd4ff6d676789e91dd8f3fdd83158f58f86d423',
+                   help='expected system_top.bit SHA256 (default: vendor v0.39)')
     a = p.parse_args()
     boot = a.kernel / 'arch/arm/boot'
     original = (boot / 'dts/xilinx/zynq-e200.dtb').read_bytes()
@@ -44,7 +47,7 @@ def main():
     if dual_expected and ram.sha(dual_original) != dual_expected:
         raise ValueError('Dual-RX device tree changed; review required: '
                          f'zynq-e200-dual-rx.dtb sha256 {ram.sha(dual_original)}')
-    fpga = ram.checked_file(a.fpga, 'c73eb2787b0afbe8af1081be4cd4ff6d676789e91dd8f3fdd83158f58f86d423')
+    fpga = ram.checked_file(a.fpga, a.fpga_sha256)
     data = {'uImage': (boot / 'uImage').read_bytes(),
             'rootfs.cpio.uboot': (a.rootfs / 'rootfs.cpio.uboot').read_bytes(),
             'system_top.bit': fpga}
@@ -65,6 +68,8 @@ def main():
     manifest = {'status': 'BUILT; HARDWARE UNTESTED', 'hardware_validated': False,
                 'profile': 'E200 single RX by default, dual-RX device tree included; Linux 6.12.120; BR2026.11 SDK14 Bash; iiod1; I16/Q16',
                 'dual_rx_dtb_verified': bool(dual_expected),
+                'fpga_sha256': a.fpga_sha256,
+                'fpga_is_vendor_v039': a.fpga_sha256 == 'c73eb2787b0afbe8af1081be4cd4ff6d676789e91dd8f3fdd83158f58f86d423',
                 'artifacts': {name: {'sha256': ram.sha(payload), 'bytes': len(payload)}
                               for name, payload in data.items()}}
     (a.output / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')

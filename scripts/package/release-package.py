@@ -27,14 +27,21 @@ def main():
         subprocess.run(['python3', str(ROOT / 'scripts/package' / script), *map(str, args)], check=True)
     run('consolidated-rootfs.py', '--bash-images', bash, '--iiod-stage', stage,
         '--build-inputs', pinfile, '--output', output / 'rootfs')
+    own_fpga = work / 'own-fpga/system_top.bit'
+    fpga = own_fpga if own_fpga.is_file() else work / 'vendor/system_top.bit'
+    fpga_args = ['--fpga-sha256', hashlib.sha256(fpga.read_bytes()).hexdigest()] if own_fpga.is_file() else []
     run('release-ram.py', '--kernel', work / 'next/kernel612/edge-kernel-output',
-        '--rootfs', output / 'rootfs', '--fpga', work / 'vendor/system_top.bit', '--output', output / 'ram')
+        '--rootfs', output / 'rootfs', '--fpga', fpga, *fpga_args, '--output', output / 'ram')
     run('storage-images.py', '--ram-package', output / 'ram', '--input-manifest', output / 'ram/manifest.json',
         '--u-boot', work / 'next/u-boot-out', '--tools', '/usr/bin', '--dtc', '/usr/bin/dtc',
         '--profile', 'iq24', '--output', output / 'sd')
     manifest = {'status': 'BUILT; HARDWARE UNTESTED; REDISTRIBUTION REVIEW PENDING',
                 'iio_runtime': 'native libiio 1.0; no v0 ABI shim',
-                'boot': 'U-Boot SPL and U-Boot 2026.10 (configs/u-boot.lock.json); MicroPhase supplies only the FPGA bitstream',
+                'boot': ('U-Boot SPL and U-Boot 2026.10 (configs/u-boot.lock.json); own license-clean FPGA bitstream'
+                         if own_fpga.is_file() else
+                         'U-Boot SPL and U-Boot 2026.10 (configs/u-boot.lock.json); MicroPhase supplies only the FPGA bitstream'),
+                'fpga_source': 'own-fpga' if own_fpga.is_file() else 'vendor-v039',
+                'fpga_sha256': hashlib.sha256(fpga.read_bytes()).hexdigest(),
                 'locks': {}, 'source_files': {}}
     for folder in ('configs', 'patches', 'profiles', 'board', 'scripts', 'containers', 'tests'):
         for path in sorted((ROOT / folder).rglob('*')):
