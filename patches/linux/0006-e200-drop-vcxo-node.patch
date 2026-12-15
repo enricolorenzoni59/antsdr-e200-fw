@@ -1,5 +1,5 @@
---- a/arch/arm/boot/dts/zynq-e200.dtsi
-+++ b/arch/arm/boot/dts/zynq-e200.dtsi
+--- a/arch/arm/boot/dts/xilinx/zynq-e200.dtsi
++++ b/arch/arm/boot/dts/xilinx/zynq-e200.dtsi
 @@ -49,9 +49,6 @@
  		drv-vbus;
  	};
