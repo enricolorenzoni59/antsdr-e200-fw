@@ -131,6 +131,38 @@ sudo python3 e200-flash.py --image e200-sd.img.xz --target /dev/sdc --configurat
 Tradeoffs (power/heat, 8 bytes/sample, TX2) and the manual procedure are in
 [flash and RX mode](docs/flash.md).
 
+## Single RX and dual RX (2R2T)
+
+The published image boots the `adi,ad9364` **single-RX** device tree:
+`cf-ad9361-lpc` exposes two channels (RX1 I/Q), `cf-ad9361-dds-core-lpc` two
+TX channels, and RX2/TX2 stay disabled on the AD9361/AD9363.
+
+The FPGA is **2R2T-capable** (four channels packed into the ADC/DAC DMA), and
+the source tree also builds `zynq-e200-dual-rx.dtb`, which uses
+`adi,ad9363a` plus `adi,2rx-2tx-mode-enable` and exposes all four channels.
+That variant is experimental and is **not** part of the published image.
+
+The mode is selected **at probe time from the device tree**. There is no sysfs
+attribute, libiio call or bash command that switches 1R1T and 2R2T on a running
+system: changing it requires booting a different DTB/FIT (a reboot).
+
+| | 1R1T (default) | 2R2T (experimental) |
+|---|---|---|
+| IIO channels | RX1 I/Q, TX1 I/Q | RX1/RX2 I/Q, TX1/TX2 I/Q |
+| Data per sample | 4 bytes (I16/Q16) | 8 bytes when both RX are streamed |
+| AD9361 power/heat | lower | higher, both RX and TX paths active |
+| TX2 | off | active; the E200 `tx_amp_en` is tied high |
+| Runtime switch | no | no |
+| Use case | single-channel IIO/ADS-B | dual RX, diversity, MLAT |
+
+RX2 can be left out of a stream at runtime (disable the `scan_elements` of
+channels 2/3), but that only saves DMA/network traffic: the chip stays in 2R2T
+until the next boot with the single-RX device tree.
+
+Developers can build the dual-RX variant and package it in a FIT; see
+[dual RX](docs/dual-rx.md). Do not expect RX2 in the published image until the
+four-channel path has passed the same hardware qualification.
+
 Development defaults: **192.168.1.10**, SSH **root/analog**, unauthenticated IIO.
 Use a trusted receiver LAN and preserve the original recovery card.
 

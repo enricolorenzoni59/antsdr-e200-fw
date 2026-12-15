@@ -51,6 +51,19 @@ user's machine from the official MicroPhase v0.39 archive, verified by SHA256
 questions below therefore do not block a binary release; the vendor U-Boot and
 FSBL questions no longer apply.
 
+## E200 HDL project (issue #78)
+
+The E200 bitstream is built from ADI HDL `065c8f186ef87ff049d279ed5859ee8d97d91808`
+(ADIBSD) plus our own `projects/e200` files. Those files are derived from ADI's
+`projects/pluto` but are our `GPL-3.0-or-later` sources, not copies of the ADI
+HDL. No MicroPhase HDL is part of the bitstream. Every file added by
+`patches/fpga/*.patch` is recorded in `configs/hdl-provenance.json` with its
+origin and license. To verify the tree from a clean checkout:
+
+```sh
+python3 scripts/fpga/check-provenance.py .
+```
+
 ## Runtime license review (2026-12-04, image `5815b7e0…`)
 
 The rootfs of the tested image was unpacked and its 750 files compared with

@@ -1,9 +1,8 @@
 name: FPGA build (Vivado, self-hosted)
 
 # Builds the E200 FPGA bitstream from configs/fpga.lock.json on the e200-build runner, with the
-# local Vivado image made by scripts/vivado/build-image.sh (issue #64). Manual only.
-# The bitstream still contains MicroPhase files without a license: it stays on the runner
-# (~/fpga-builds/<run id>) and only the reports are uploaded as an artifact.
+# local Vivado image made by scripts/vivado/build-image.sh. The project is our own (issue #78):
+# every input carries a known license. Manual only.
 
 on:
   workflow_dispatch:
