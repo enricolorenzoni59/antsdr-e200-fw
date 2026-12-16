@@ -53,6 +53,7 @@ def sha256_file(path, limit=None):
 def decompress_image(image, workdir):
     """Return (path, bytes) of an uncompressed image, verifying a .sha256 if present."""
     image = Path(image)
+    input_digest = sha256_file(image)
     if image.suffix == '.xz':
         target = Path(workdir) / 'e200-sd.img'
         with target.open('wb') as handle:
@@ -61,12 +62,11 @@ def decompress_image(image, workdir):
     else:
         path = image
     expected = image.with_suffix(image.suffix + '.sha256')
-    actual = sha256_file(path)
     if expected.is_file():
         wanted = expected.read_text().split()[0]
-        if actual != wanted:
-            raise SystemExit(f'image SHA256 {actual} does not match {expected}')
-    return path, actual
+        if input_digest != wanted:
+            raise SystemExit(f'image SHA256 {input_digest} does not match {expected}')
+    return path, sha256_file(path)
 
 
 def macos_info(target):
@@ -82,27 +82,49 @@ def macos_info(target):
             'size': size, 'mount': mount}
 
 
-def linux_info(target):
-    out = subprocess.run(['lsblk', '-J', '-b', '-o',
-                          'NAME,TYPE,RM,TRAN,MOUNTPOINT,SIZE,MODEL,SERIAL'],
-                         capture_output=True, check=True, text=True).stdout
-    devices = json.loads(out)['blockdevices']
+def walk_blocks(nodes):
+    for node in nodes:
+        yield node
+        yield from walk_blocks(node.get('children') or [])
 
-    def walk(nodes):
-        for node in nodes:
-            yield node
-            yield from walk(node.get('children') or [])
 
-    for node in walk(devices):
-        path = '/dev/' + node['name']
-        if path != target:
+def linux_info_from_tree(devices, target):
+    """Describe the target and refuse disks that host the running system."""
+    nodes = list(walk_blocks(devices))
+    by_name = {node.get('name'): node for node in nodes}
+    for node in nodes:
+        if '/dev/' + str(node.get('name')) != target:
             continue
-        return {'whole': node['type'] == 'disk',
+        target_name = node.get('name')
+        root_hosted = any(child.get('mountpoint') == '/' for child in walk_blocks([node]))
+        if not root_hosted:
+            for other in nodes:
+                if other.get('mountpoint') != '/':
+                    continue
+                name = other.get('name')
+                seen = set()
+                while name and name not in seen:
+                    seen.add(name)
+                    if name == target_name:
+                        root_hosted = True
+                        break
+                    parent = (by_name.get(name) or {}).get('pkname') or ''
+                    name = parent.split('/')[-1] or parent or None
+                if root_hosted:
+                    break
+        return {'whole': node.get('type') == 'disk',
                 'removable': bool(node.get('rm')) or node.get('tran') in ('usb', 'mmc'),
                 'model': ' '.join(filter(None, [node.get('model'), node.get('serial')])).strip() or 'unknown',
                 'size': int(node.get('size') or 0),
-                'mount': node.get('mountpoint') or ''}
+                'mount': '/' if root_hosted else (node.get('mountpoint') or '')}
     raise SystemExit(f'{target} is not a block device known to lsblk')
+
+
+def linux_info(target):
+    out = subprocess.run(['lsblk', '-J', '-b', '-o',
+                          'NAME,TYPE,RM,TRAN,PKNAME,MOUNTPOINT,SIZE,MODEL,SERIAL'],
+                         capture_output=True, check=True, text=True).stdout
+    return linux_info_from_tree(json.loads(out)['blockdevices'], target)
 
 
 def target_info(target):
@@ -181,12 +203,17 @@ def write_config(target, configuration):
                 pass
         if sys.platform == 'darwin':
             disk = target.replace('/dev/rdisk', '/dev/disk')
-            subprocess.run(['diskutil', 'mount', disk + 's1'], check=True,
+            partition = disk + 's1'
+            subprocess.run(['diskutil', 'mount', partition], check=True,
                            stdout=subprocess.DEVNULL)
-            for volume in Path('/Volumes').glob('E200BOOT*'):
-                (volume / 'e200.cfg').write_text(text)
-                return
-            raise SystemExit('E200BOOT volume not found')
+            info = plistlib.loads(subprocess.run(
+                ['diskutil', 'info', '-plist', partition],
+                capture_output=True, check=True).stdout)
+            mount = info.get('MountPoint') or ''
+            if not mount or not Path(mount).is_dir():
+                raise SystemExit(f'mounted partition not found for {partition}')
+            (Path(mount) / 'e200.cfg').write_text(text)
+            return
         out = subprocess.run(['lsblk', '-J', '-o', 'NAME,TYPE', target],
                              capture_output=True, text=True, check=True).stdout
         devices = json.loads(out)['blockdevices']
