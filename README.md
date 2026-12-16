@@ -19,11 +19,15 @@ The Linux 6.12.120 image passed these checks:
   delivery.
 
 The 6.12.122 candidate on the own FPGA bitstream passed the local self-test,
-native RX at 24 MS/s for 120 s without overflow, native TX at 20 MS/s and
-legacy TX at 9.14 MS/s for 60 s each without underflow while streaming, and
-internal TX→RX loopback; see [the validation record](docs/validation-2026-12-16-kernel-6.12.122.md).
-TX RF-gap measurement with a receiver, physical cold boot, 10-minute runs and
-dual-RX re-validation remain pending for this candidate.
+native RX at 24 MS/s for 120 s without overflow, 2R2T 4-channel soak at
+3.84 MS/s for 10 minutes, boot-time 2R2T selection and dual-RX loopback, native
+TX at 20 MS/s and legacy TX at 9.14 MS/s for 60 s each without underflow while
+streaming, and internal TX→RX loopback; see
+[the validation record](docs/validation-2026-12-16-kernel-6.12.122.md).
+The 600 s 1R1T RX runs at 24 and 23 MS/s completed with 0 client errors, but
+the sticky overflow bit appeared at the final poll; a clean persistent-context
+10-minute 1R1T run, TX RF-gap measurement with a receiver, physical cold boot,
+10-minute TX runs and new-SSH-session RX overflow remain pending.
 
 At 24 MS/s the board CPU is at its limit: new SSH sessions or libiio contexts
 during RX can cause overflow, so connect before capture or use 23 MS/s. See the

@@ -25,7 +25,16 @@ tested by replacing only the FIT on the dev7 test card (identical `BOOT.bin`,
 - native RX at 24 MS/s for 120 s without overflow;
 - native TX at 20 MS/s and legacy 0.26 TX at 9.14 MS/s for 60 s each without
   underflow while streaming;
-- internal TX→RX loopback (DDS tones).
+- internal TX→RX loopback (DDS tones);
+- 600 s 1R1T RX runs at 24 MS/s and 23 MS/s (23.98 / 22.98 MS/s, 0 client
+  errors); the sticky overflow bit appeared at the final 590 s poll in both
+  runs, matching the documented 24 MS/s CPU limit and periodic polling contexts
+  (#52), so no clean no-overflow 10-minute 1R1T claim is made;
+- 2R2T 10-minute soak at 3.84 MS/s (4 channels, 0 errors);
+- boot-time return to 2R2T (`e200.cfg=1`): 4 RX scan channels; dual-RX loopback
+  matched RX1/RX2 at 5 MHz bypass and 97.5 kHz decimated, suppressed the 5 MHz
+  tone in the decimated path, lag 0; restored to `e200.cfg=0` (2 channels) with
+  network, iiod and clean dmesg verified.
 
 The own-bitstream dev7 image (Linux 6.12.120, SHA256
 `678bf51ca1b7cf9469f344239e48c40978ba3f7bfa75d6df6d7af990f7193660`) additionally
@@ -36,9 +45,11 @@ channel and path checks, and `e200.cfg` switching. See the
 
 Still pending for the 6.12.122 candidate:
 
-- physical cold boot and 10-minute runs;
-- dual-RX re-validation on the 6.12.122 kernel;
-- TX RF-gap measurement with a receiver.
+- physical cold boot;
+- persistent-context 1R1T 10-minute RX without periodic polling contexts;
+- 10-minute TX runs;
+- TX RF-gap measurement with a receiver;
+- new-SSH-session RX overflow re-test.
 
 The historical entries below are unchanged.
 
