@@ -41,8 +41,7 @@ LIBIIO_SO_FILES = [ROOT / 'scripts/build/performance-libiio1.sh',
                    ROOT / 'scripts/package/consolidated-rootfs.py',
                    ROOT / 'tests/host/test_native_iio.py',
                    ROOT / 'tests/host/test_native_rootfs.py']
-BUILDROOT_NAME_FILES = [ROOT / 'scripts/package/release-ram.py',
-                        ROOT / 'scripts/package/source-materials.py']
+BUILDROOT_NAME_FILES = [ROOT / 'scripts/package/source-materials.py']
 STABLE_URL = 'https://cdn.kernel.org/pub/linux/kernel/v6.x/incr/patch-6.12.{0}-{1}.xz'
 
 
