@@ -34,17 +34,13 @@ def inputs(tmp_path):
     work = tmp_path / 'work'
     sd = work / 'package/sd'
     sd.mkdir(parents=True)
-    # BOOT.bin is our own SPL; only the FPGA bitstream comes from MicroPhase.
-    spl, bit = b'our spl ' * 300, b'vendor bitstream ' * 200
+    # The image is self-contained: our SPL and our own FPGA bitstream.
+    spl, bit = b'our spl ' * 300, b'own bitstream ' * 200
     image = b'fixture image\0' * 512 + spl + b'\1' * 4096 + bit + b'tail\0' * 64
     (sd / 'e200-sd.img').write_bytes(image)
-    vendor = work / 'vendor'
-    vendor.mkdir()
-    (vendor / 'system_top.bit').write_bytes(bit)
-    (vendor / 'provenance.json').write_text(json.dumps({
-        'release': 'v0.39', 'source_url': 'https://example.invalid/e200.zip', 'archive_sha256': '0' * 64,
-        'files': [{'path': 'build/system_top.bit', 'size': len(bit), 'sha256': hashlib.sha256(bit).hexdigest()}]}))
     (sd / 'e200-qspi.itb').write_bytes(b'not a release asset')
+    (work / 'own-fpga').mkdir(parents=True)
+    (work / 'own-fpga/system_top.bit').write_bytes(bit)
     recorded = {'bytes': len(image), 'sha256': hashlib.sha256(image).hexdigest()}
     (sd / 'manifest.json').write_text(json.dumps({'artifacts': {'e200-sd.img': recorded}}))
     files = {name: bundle.digest(ROOT / name) for name in
@@ -80,6 +76,8 @@ def write_sources(source):
     tar_with(source / 'libiio-prepared.tar.gz', {f'libiio-prepared/{n}': n.encode() for n in
              ('COPYING.txt', 'COPYING_GPL.txt', 'COPYING_MIT.txt', 'deps/libini/LICENSE.txt')})
     tar_with(source / 'project.tar.gz', {'project/LICENSE': b'GPL-3.0', 'project/LICENSING.md': b'scope'})
+    tar_with(source / 'hdl-adi.tar.gz', {f'hdl-adi/{n}': n.encode() for n in
+             ('LICENSE', 'LICENSE_ADIBSD', 'LICENSE_GPL2', 'LICENSE_BSD-1-Clause', 'README.md')})
     tar_with(source / 'buildroot-2026.08.2.tar.gz', {'buildroot-2026.08.2/COPYING': b'buildroot'})
     tar_with(source / 'u-boot.tar.gz', {f'u-boot/Licenses/{n}': n.encode() for n in
              ('README', 'gpl-2.0.txt', 'bsd-2-clause.txt', 'bsd-3-clause.txt', 'isc.txt', 'mit.txt', 'x11.txt')})
@@ -92,15 +90,10 @@ def test_complete_bundle_checksums_sources_and_draft_state(inputs):
     work, out, image = inputs
     bundle.prepare(work, out, TAG, COMMIT)
     assert {p.name for p in out.iterdir()} == draft.NAMES
-    published = lzma.open(out / 'e200-sd-novendor.img.xz').read()
-    assert len(published) == len(image)
-    vendor = work / 'vendor'
-    assert (vendor / 'system_top.bit').read_bytes() not in published
-    assert b'our spl ' * 300 in published
-    plan = json.loads((out / 'e200-sd-assembly.json').read_text())
-    assert [entry['member'] for entry in plan['vendor']['files']] == ['build/system_top.bit']
-    blobs = {'build/system_top.bit': (vendor / 'system_top.bit').read_bytes()}
-    assert bundle.assembler.assemble(published, plan, blobs) == image
+    assert lzma.open(out / 'e200-sd.img.xz').read() == image
+    assert (out / 'e200-flash.py').is_file()
+    assert not (out / 'e200-sd-novendor.img.xz').exists()
+    assert not (out / 'e200-sd-assemble.py').exists()
     for line in (out / 'SHA256SUMS').read_text().splitlines():
         expected, name = line.split('  ')
         assert bundle.digest(out / name) == expected
@@ -117,14 +110,15 @@ def test_complete_bundle_checksums_sources_and_draft_state(inputs):
             'third-party-notices/buildroot-skeleton/COPYING',
             'third-party-notices/u-boot/gpl-2.0.txt', 'third-party-notices/u-boot/README'} <= names
     assert 'U-Boot SPL and U-Boot 2026.10' in readme
+    assert 'E200 FPGA bitstream: project-owned projects/e200 on ADI HDL' in readme
+    assert 'third-party-notices/adi-hdl/LICENSE_ADIBSD' in names
     assert '| busybox | 1.38.0 | GPL-2.0 |' in readme and 'toolchain-external' not in readme
     status = json.loads((out / 'release-manifest.json').read_text())
     assert status['source_commit'] == COMMIT
     assert not status['hardware_validated'] and not status['redistribution_review_complete']
 
 
-@pytest.mark.parametrize('failure', ['image', 'source-commit', 'extra-source', 'source-bytes', 'symlink', 'build-source',
-                                     'vendor-bytes', 'vendor-missing-from-image', 'vendor-twice'])
+@pytest.mark.parametrize('failure', ['image', 'source-commit', 'extra-source', 'source-bytes', 'symlink', 'build-source'])
 def test_mixed_or_tampered_inputs_fail_before_output(inputs, failure):
     work, out, _ = inputs
     sources = work / 'package/source-materials'
@@ -139,17 +133,6 @@ def test_mixed_or_tampered_inputs_fail_before_output(inputs, failure):
         (sources / 'project.tar.gz').write_bytes(b'changed')
     elif failure == 'symlink':
         (sources / 'linked').symlink_to(work / 'package/sd/e200-sd.img')
-    elif failure.startswith('vendor'):
-        boot = (work / 'vendor/system_top.bit').read_bytes()
-        if failure == 'vendor-bytes':
-            (work / 'vendor/system_top.bit').write_bytes(boot[:-1] + b'X')
-        else:
-            image = (work / 'package/sd/e200-sd.img').read_bytes()
-            image = image.replace(boot, bytes(len(boot))) if failure == 'vendor-missing-from-image' else image + boot
-            (work / 'package/sd/e200-sd.img').write_bytes(image)
-            p = work / 'package/sd/manifest.json'
-            p.write_text(json.dumps({'artifacts': {'e200-sd.img': {
-                'bytes': len(image), 'sha256': hashlib.sha256(image).hexdigest()}}}))
     else:
         p = work / 'package/build-manifest.json'
         q = json.loads(p.read_text()); q['source_files']['configs/release.lock.json'] = '0' * 64
@@ -205,7 +188,7 @@ def test_existing_tag_never_creates_a_release(monkeypatch):
 def test_changed_asset_never_reaches_upload(inputs, monkeypatch):
     work, out, _ = inputs
     bundle.prepare(work, out, TAG, COMMIT)
-    (out / 'e200-sd-novendor.img.xz').write_bytes(b'changed')
+    (out / 'e200-sd.img.xz').write_bytes(b'changed')
     monkeypatch.setattr(draft, 'optional', lambda endpoint: None)
     def gh(*args):
         assert args[0] == 'api', 'Must not upload'
@@ -332,7 +315,7 @@ def test_verify_only_checks_an_existing_draft_without_writes(inputs, monkeypatch
                    for c in calls)
 
 
-@pytest.mark.parametrize('missing', ['package-license', 'glibc-notice', 'kernel-archive'])
+@pytest.mark.parametrize('missing', ['package-license', 'glibc-notice', 'kernel-archive', 'hdl-license'])
 def test_missing_license_text_stops_the_release(inputs, missing):
     work, out, _ = inputs
     source = work / 'package/source-materials'
@@ -341,6 +324,8 @@ def test_missing_license_text_stops_the_release(inputs, missing):
     elif missing == 'glibc-notice':
         tar_with(source / 'arm-gnu-toolchain-src-snapshot-15.2.rel1.tar.xz',
                  {'./gcc/COPYING3': b'x', './gcc/COPYING.RUNTIME': b'x'}, 'w:xz')
+    elif missing == 'hdl-license':
+        (source / 'hdl-adi.tar.gz').unlink()
     else:
         (source / 'kernel.tar.gz').unlink()
     (source / 'inventory.json').write_text(json.dumps({'project_commit': COMMIT, 'files': {

@@ -10,7 +10,7 @@ case "$stage" in all|images|fetch|kernel|uboot|userspace|iiod|package|test|sourc
 work=${E200_RELEASE_WORK:-$project/work/release}
 mkdir -p "$work"
 work=$(cd -- "$work" && pwd)
-mkdir -p "$work"/{evidence,baseline,bash,next,perf,package,vendor}
+mkdir -p "$work"/{evidence,baseline,bash,next,perf,package}
 docker=(docker)
 if [[ ${E200_DOCKER_SUDO:-0} == 1 ]]; then docker=(sudo -n docker); fi
 jobs=${E200_JOBS:-2}
@@ -126,6 +126,10 @@ if step test; then
         /tmp/pipeline'
 fi
 if step package; then
+    if [ -n "${E200_FPGA_BIT:-}" ]; then
+        mkdir -p "$work/own-fpga"
+        cp "$E200_FPGA_BIT" "$work/own-fpga/system_top.bit"
+    fi
     container e200-release-package --network none -v "$work:/release" -- \
         python3 /project/scripts/package/release-package.py /release
 fi

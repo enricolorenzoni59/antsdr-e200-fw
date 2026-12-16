@@ -14,15 +14,6 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[2]
 MAX_ASSET_BYTES = 2 * 1024**3 - 1
-ASSEMBLER = Path(__file__).with_name('e200-sd-assemble.py')
-_spec = importlib.util.spec_from_file_location('e200_sd_assemble', ASSEMBLER)
-assembler = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(assembler)
-# MicroPhase files that stay out of published assets, with their names in work/vendor.
-# Only the FPGA bitstream: BOOT.bin is our U-Boot SPL (issue #58).
-VENDOR_FILES = {'build/system_top.bit': 'system_top.bit'}
-
-
 def digest(path):
     with path.open('rb') as stream:
         return hashlib.file_digest(stream, 'sha256').hexdigest()
@@ -52,40 +43,6 @@ def checked_files(folder, inventory):
             raise ValueError('Source checksum mismatch: ' + name)
 
 
-def vendor_free(image, blobs):
-    """Zero each vendor file inside the image; each must appear exactly once."""
-    redacted = bytearray(image)
-    places = {}
-    for member, data in blobs.items():
-        start = image.find(data)
-        if start < 0 or image.find(data, start + 1) >= 0:
-            raise ValueError('Vendor file must appear exactly once in the SD image: ' + member)
-        places[member] = start
-        redacted[start:start + len(data)] = bytes(len(data))
-    return bytes(redacted), places
-
-
-def assembly_plan(work, image, lock):
-    """Return the vendor-free image and the plan to restore it to the tested bytes."""
-    records = {entry['path']: entry for entry in lock['files']}
-    blobs = {}
-    for member, name in VENDOR_FILES.items():
-        data = (work / 'vendor' / name).read_bytes()
-        if len(data) != records[member]['size'] or assembler.sha256(data) != records[member]['sha256']:
-            raise ValueError('Vendor file does not match its lock: ' + member)
-        blobs[member] = data
-    redacted, places = vendor_free(image, blobs)
-    plan = {'image': {'bytes': len(image), 'sha256': assembler.sha256(image)},
-            'redacted_sha256': assembler.sha256(redacted),
-            'vendor': {'release': lock['release'], 'source_url': lock['source_url'],
-                       'archive_sha256': lock['archive_sha256'],
-                       'files': [{'member': member, 'size': len(data), 'sha256': assembler.sha256(data),
-                                  'offset': places[member]} for member, data in blobs.items()]}}
-    if assembler.assemble(redacted, plan, blobs) != image:
-        raise ValueError('Vendor-free image does not reassemble to the SD image')
-    return redacted, plan
-
-
 # License texts of shipped components that Buildroot legal-info does not cover:
 # (archive pattern, member inside the archive, destination in the notices bundle).
 NOTICE_MEMBERS = [
@@ -111,6 +68,11 @@ NOTICE_MEMBERS = [
     (r'u-boot\.tar\.gz', 'u-boot/Licenses/isc.txt', 'u-boot/isc.txt'),
     (r'u-boot\.tar\.gz', 'u-boot/Licenses/mit.txt', 'u-boot/mit.txt'),
     (r'u-boot\.tar\.gz', 'u-boot/Licenses/x11.txt', 'u-boot/x11.txt'),
+    (r'hdl-adi\.tar\.gz', 'hdl-adi/LICENSE', 'adi-hdl/LICENSE'),
+    (r'hdl-adi\.tar\.gz', 'hdl-adi/LICENSE_ADIBSD', 'adi-hdl/LICENSE_ADIBSD'),
+    (r'hdl-adi\.tar\.gz', 'hdl-adi/LICENSE_GPL2', 'adi-hdl/LICENSE_GPL2'),
+    (r'hdl-adi\.tar\.gz', 'hdl-adi/LICENSE_BSD-1-Clause', 'adi-hdl/LICENSE_BSD-1-Clause'),
+    (r'hdl-adi\.tar\.gz', 'hdl-adi/README.md', 'adi-hdl/README.md'),
 ]
 NOTICE_OUTSIDE_BUILDROOT = [
     ('U-Boot SPL and U-Boot 2026.10 (BOOT.bin, u-boot.img) with the E200 board files',
@@ -127,6 +89,11 @@ NOTICE_OUTSIDE_BUILDROOT = [
      'glibc LGPL-2.1+ (details in LICENSES); GCC runtime GPL-3.0+ with the GCC Runtime Library Exception',
      'arm-gnu-toolchain-src-snapshot-*.tar.xz', 'arm-toolchain-runtime/'),
     ('Buildroot skeleton and init scripts', 'GPL-2.0+', 'buildroot-*.tar.gz', 'buildroot-skeleton/'),
+    ('E200 FPGA bitstream: project-owned projects/e200 on ADI HDL',
+     'ADI HDL modules ADIBSD (dual GPL-2.0/ADIBSD, distributed under ADIBSD); project-owned HDL files '
+     'GPL-3.0-or-later; built with Vivado 2023.2 (the tool and generated IP are not distributed)',
+     'hdl-adi.tar.gz, project.tar.gz (patches/fpga, configs/fpga.lock.json, configs/adi-hdl-files.json, scripts/fpga)',
+     'adi-hdl/, e200-firmware/'),
     ('E200 firmware scripts, self-test and configuration', 'GPL-3.0-or-later', 'project.tar.gz',
      'e200-firmware/'),
 ]
@@ -137,8 +104,9 @@ the license texts are in this archive. The complete corresponding source,
 build configuration and scripts for every component are in
 `source-materials.tar.gz`, attached to the same release.
 
-MicroPhase's FPGA bitstream is not distributed with this release;
-`e200-sd-assemble.py` downloads it from MicroPhase.
+The FPGA bitstream is built from this project's own HDL project on ADI HDL;
+no MicroPhase HDL is included. ADI HDL license texts and the audited file list
+are in `adi-hdl/` and `configs/adi-hdl-files.json`.
 
 ## Built by Buildroot
 
@@ -220,15 +188,13 @@ def prepare(work, output, tag, commit):
     if inventory['project_commit'] != commit:
         raise ValueError('Sources and requested release commit differ')
     checked_files(sources, inventory['files'])
-    # fetch-release.py records the vendor lock it verified the files against.
-    lock = json.loads((work / 'vendor/provenance.json').read_text())
-    redacted, plan = assembly_plan(work, image.read_bytes(), lock)
     notice_bundle = notices(sources)
     output.mkdir(parents=True)
-    with lzma.open(output / 'e200-sd-novendor.img.xz', 'wb', preset=6) as dst:
-        dst.write(redacted)
-    (output / 'e200-sd-assembly.json').write_text(json.dumps(plan, indent=2) + '\n')
-    shutil.copy2(ASSEMBLER, output / 'e200-sd-assemble.py')
+    with lzma.open(output / 'e200-sd.img.xz', 'wb', preset=6) as dst:
+        with image.open('rb') as src:
+            shutil.copyfileobj(src, dst, 1024 * 1024)
+    shutil.copy2(ROOT / 'scripts/flash/e200-flash.py', output / 'e200-flash.py')
+    shutil.copy2(work / 'own-fpga/system_top.bit', output / 'e200-system_top.bit')
     (output / 'THIRD-PARTY-NOTICES.tar.gz').write_bytes(notice_bundle)
     with tarfile.open(output / 'source-materials.tar.gz', 'w:gz') as archive:
         archive.add(sources, arcname='source-materials')
@@ -240,28 +206,32 @@ def prepare(work, output, tag, commit):
 Source commit: `{commit}`. Use these steps only for a published release whose
 notes identify its exact-image hardware tests and distribution review.
 
-1. Download `e200-sd-novendor.img.xz`, `e200-sd-assembly.json`,
-   `e200-sd-assemble.py` and `SHA256SUMS` from the same release into one folder.
-   Verify them with `sha256sum -c --ignore-missing SHA256SUMS` on Linux, or
+1. Download `e200-sd.img.xz`, `e200-flash.py` and `SHA256SUMS` from the same
+   release into one folder. Verify them with
+   `sha256sum -c --ignore-missing SHA256SUMS` on Linux or
    `shasum -a 256 -c --ignore-missing SHA256SUMS` on macOS.
-2. Run `python3 e200-sd-assemble.py` in that folder (Python 3.8 or newer).
-   It downloads the official MicroPhase v0.39 `e200.zip`, checks its SHA256,
-   adds MicroPhase's FPGA bitstream, and writes `e200-sd.img`.
-   It stops unless the result is byte-identical to the tested image
-   (SHA256 `{recorded['sha256']}`). Without Internet access, download
-   `e200.zip` yourself and pass `--vendor-zip e200.zip`.
-   This MicroPhase file is not redistributed by this project.
-3. Write `e200-sd.img` to the whole microSD card with an image-writing
-   application. This erases the selected card. Keep your original recovery
-   card, insert the new card and boot the E200.
-4. Connect Ethernet and configure the PC on the same subnet, for example
+2. Flash the whole microSD card (not a partition). This erases the selected
+   card; keep your original recovery card:
+   `sudo python3 e200-flash.py --image e200-sd.img.xz --target /dev/sdX --configuration 1r1t`
+   On macOS the target is `/dev/diskN` (a 2 GB card is usually `/dev/disk19`).
+   Use `--dry-run` first and `--configuration 2r2t` for dual RX. The tool
+   verifies the readback and writes `/e200.cfg` (`e200_2r2t=0` or `1`).
+   Alternatively decompress with `xz -dc e200-sd.img.xz > e200-sd.img` and
+   write it with balenaEtcher or dd.
+3. Change mode later by editing `e200_2r2t=0` or `1` in `/e200.cfg` on the
+   `E200BOOT` volume and rebooting; no reflash is needed. The driver reads the
+   mode at probe time, so there is no runtime switch.
+4. Insert the card and boot. The image is self-contained: this project's
+   U-Boot SPL and U-Boot 2026.10, Linux 6.12 and the project-owned FPGA
+   bitstream built from `projects/e200` on ADI HDL.
+5. Connect Ethernet and configure the PC on the same subnet, for example
    `192.168.1.11/24`. The default board address is `192.168.1.10`;
    SSH uses `root` / `analog`, and the IIO service uses port 30431.
 
 The default credentials and unauthenticated IIO service are for a trusted lab LAN.
 Authenticate SSH before a 24 MS/s capture and reuse that connection for light
-commands; new SSH connections during RX can cause DMA overflow. TX, dual RX
-and QSPI flashing are outside this preview's qualification scope.
+commands; new SSH connections during RX can cause DMA overflow. The published
+image has been qualified only as documented in its release notes.
 '''
     (output / 'QUICKSTART.md').write_text(quick)
     notes = f'''# E200 {tag} — draft review package
@@ -270,28 +240,34 @@ Commit: `{commit}`. This exact image has not been hardware-qualified by this
 workflow. Historical lab-image results do not qualify this new build.
 
 Record the hardware tests and cold boot of this exact image before publication.
-The boot loader is this project's U-Boot SPL and U-Boot 2026.10. MicroPhase's
-FPGA bitstream is not redistributed: users fetch it from MicroPhase. `THIRD-PARTY-NOTICES.tar.gz` holds the
-license texts of every shipped component and a summary table; the
-corresponding source is in `source-materials.tar.gz`. Update these
-notes with the exact image hash and completed checks before publishing.
+The boot loader is this project's U-Boot SPL and U-Boot 2026.10; the FPGA
+bitstream is built from the project-owned HDL project (`projects/e200`,
+GPL-3.0-or-later) on ADI HDL (`ADIBSD`); no MicroPhase HDL is included.
+`THIRD-PARTY-NOTICES.tar.gz` holds the license texts of every shipped
+component and a summary table; the corresponding source, including the ADI HDL
+source archive and the project patch series, is in `source-materials.tar.gz`.
+Update these notes with the exact image hash and completed checks before
+publishing.
 
 The SD image SHA256 before compression is `{recorded['sha256']}`.
-The attached `e200-sd-novendor.img.xz` is that image with MicroPhase's FPGA
-bitstream zeroed; `e200-sd-assemble.py` restores it from
-the official v0.39 archive and checks the result against this hash.
-`SHA256SUMS` covers the attached files; `source-materials.tar.gz` includes the
-collected source/configuration/notices inventory. QSPI byproducts are excluded.
+The attached `e200-sd.img.xz` is that exact image compressed; `e200-flash.py`
+writes it to a card and sets `/e200.cfg` for single RX (1R1T) or dual RX
+(2R2T). `e200-system_top.bit` is the exact FPGA bitstream inside the image, for
+source builds that cannot run Vivado locally. `SHA256SUMS` covers the attached
+files; QSPI byproducts are excluded.
 See `QUICKSTART.md` for the install flow after this draft is ready for publication.
 '''
     (output / 'RELEASE.md').write_text(notes)
     status = {'tag': tag, 'source_commit': commit, 'status': 'DRAFT; REVIEW REQUIRED',
               'hardware_validated': False, 'redistribution_review_complete': False,
-              'image': recorded, 'published_image': 'vendor-free; see e200-sd-assembly.json',
+              'image': recorded, 'published_image': 'e200-sd.img.xz (own FPGA bitstream; no vendor redaction)',
+              'fpga': {'source': sd.get('fpga_source', 'own-fpga'),
+                       'sha256': digest(work / 'own-fpga/system_top.bit'),
+                       'audit': 'configs/adi-hdl-files.json'},
               'source_inventory_sha256': digest(sources / 'inventory.json')}
     (output / 'release-manifest.json').write_text(json.dumps(status, indent=2) + '\n')
-    checksum = digest(output / 'e200-sd-novendor.img.xz') + '  e200-sd-novendor.img.xz\n'
-    (output / 'e200-sd-novendor.img.xz.sha256').write_text(checksum)
+    checksum = digest(output / 'e200-sd.img.xz') + '  e200-sd.img.xz\n'
+    (output / 'e200-sd.img.xz.sha256').write_text(checksum)
     assets = sorted(output.iterdir())
     if any(path.stat().st_size > MAX_ASSET_BYTES for path in assets):
         raise ValueError('A release asset exceeds the GitHub limit; split the source bundle before retrying')

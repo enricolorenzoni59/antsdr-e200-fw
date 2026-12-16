@@ -28,9 +28,9 @@
     "v0_network_protocol": true
   },
   "boot": {
-    "source_lock": "vendor-v039-artifacts.json",
-    "member": "build_sdimg/BOOT.bin",
-    "sha256": "d3b30bc1bdda7872d05b976e7ec2841a40287a85272003bee1bf7d4fdae8ccb0",
+    "source_lock": "u-boot.lock.json",
+    "member": "boot.bin",
+    "sha256": "a492eb28c1d3f535ae7447aa495b85cf2962d446893af92ec10a90ac03d98767",
     "physical_qualification": "pending"
   },
   "rx": {
