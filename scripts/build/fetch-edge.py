@@ -3,8 +3,10 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -12,6 +14,41 @@ ROOT = Path(__file__).resolve().parents[2]
 def git(path, *args):
     return subprocess.run(['git', '-C', str(path), *args], check=True,
                           stdout=subprocess.PIPE, text=True).stdout.strip()
+
+
+def apply_series(dest, patches):
+    """Apply a patch series once to a clean tree, or accept a fully applied tree.
+
+    Later patches may modify files created by earlier ones, so both checks apply
+    the series sequentially (to a temporary index) instead of asking git apply
+    to check all files against the same starting state.
+    """
+    if not patches:
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {**os.environ, 'GIT_INDEX_FILE': str(Path(tmp) / 'index')}
+        subprocess.run(['git', '-C', str(dest), 'read-tree', 'HEAD'], env=env, check=True)
+        forward_error = ''
+        for patch in patches:
+            result = subprocess.run(['git', '-C', str(dest), 'apply', '--cached', str(patch)],
+                                    env=env, capture_output=True)
+            if result.returncode:
+                forward_error = result.stderr.decode()
+                break
+        else:
+            subprocess.run(['git', '-C', str(dest), 'update-index', '--refresh'],
+                           env=env, capture_output=True)
+            if subprocess.run(['git', '-C', str(dest), 'diff-files', '--quiet'],
+                              env=env).returncode == 0:
+                return
+    clean = subprocess.run(['git', '-C', str(dest), 'diff', '--quiet', 'HEAD', '--']).returncode == 0
+    if not clean:
+        detail = forward_error or 'the working tree has other local changes'
+        raise SystemExit('Patch state differs from the recorded series; no reset performed:\n' + detail)
+    for patch in patches:
+        result = subprocess.run(['git', '-C', str(dest), 'apply', str(patch)], capture_output=True)
+        if result.returncode:
+            raise SystemExit('Patch series does not apply; no reset performed:\n' + result.stderr.decode())
 
 
 def main():
@@ -38,14 +75,7 @@ def main():
             if line.strip() and not line.startswith('#'):
                 path = series.parent / line.strip()
                 patches.append(path)
-        command = ['git', '-C', str(dest), 'apply', '--check', *map(str, patches)]
-        forward = subprocess.run(command, capture_output=True)
-        if forward.returncode == 0:
-            git(dest, 'apply', *map(str, patches))
-        else:
-            reverse = subprocess.run(command[:4] + ['--reverse'] + command[4:], capture_output=True)
-            if reverse.returncode:
-                raise SystemExit('Patch state differs from the recorded series; no reset performed:\n' + forward.stderr.decode())
+        apply_series(dest, patches)
     report = {'component': args.component, **entry, 'patches': {
         str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in patches},
         'status': 'SOURCE PREPARATION ONLY', 'hardware_validated': False}
