@@ -18,5 +18,11 @@
     "project_manifest": "configs/hdl-provenance.json",
     "checker": "scripts/fpga/check-provenance.py",
     "license_summary": "ADI HDL modules ADIBSD (dual GPL-2.0/ADIBSD); project-owned HDL files GPL-3.0-or-later; bitstream built with Vivado 2023.2; no vendor HDL"
+  },
+  "bitstream": {
+    "release": "v0.1.0-dev.7",
+    "asset": "e200-system_top.bit",
+    "sha256": "576b685cad0d967e13a5fd5f25259a9a00d69881f4d1d6d77c3f4453abf8d491",
+    "note": "Pinned project projects/e200 bitstream used by the release-draft workflow; built with Vivado 2023.2 from this lock and the audited HDL sources, also shipped in source-materials/notices assets."
   }
 }

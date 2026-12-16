@@ -194,3 +194,9 @@ def test_adi_hdl_headers_are_checked_when_a_tree_is_given(tmp_path):
                          capture_output=True, text=True)
     assert bad.returncode == 1
     assert "no allowed ADIBSD/GPL-2.0 header" in bad.stderr
+
+
+def test_published_bitstream_pin_is_wellformed():
+    pin = json.loads((ROOT / "configs/fpga.lock.json").read_text())["bitstream"]
+    assert pin["release"] and pin["asset"] == "e200-system_top.bit"
+    assert len(pin["sha256"]) == 64 and set(pin["sha256"]) <= set("0123456789abcdef")

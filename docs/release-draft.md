@@ -50,6 +50,8 @@ compresses the exact built image (no vendor redaction or assembler). The
 `e200-system_top.bit` is the exact bitstream used in the image, for source
 builds without Vivado.
 
+The release-draft workflow fetches the pinned `e200-system_top.bit` GitHub release asset named in `configs/fpga.lock.json` and verifies its SHA256 before building; pre-built source users can still pass `E200_FPGA_BIT`.
+
 `THIRD-PARTY-NOTICES.tar.gz` is generated from the collected sources: every
 Buildroot legal-info license text, plus the texts Buildroot does not cover
 (Linux, libiio/iiod GPL and MIT parts and libini, glibc and GCC runtime from

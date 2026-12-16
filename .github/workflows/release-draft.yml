@@ -63,6 +63,19 @@ jobs:
         run: |
           python3 scripts/package/release-draft.py --repo "$GITHUB_REPOSITORY" \
             --tag "$RELEASE_TAG" --commit "$GITHUB_SHA"
+      - name: Fetch pinned project FPGA bitstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pin=$(python3 -c "import json; d=json.load(open('configs/fpga.lock.json'))['bitstream']; print(d['release'], d['asset'], d['sha256'])")
+          read -r release asset expected <<<"$pin"
+          mkdir -p "$E200_RELEASE_WORK/own-fpga"
+          gh release download "$release" --repo "$GITHUB_REPOSITORY" --pattern "$asset" \
+            --dir "$E200_RELEASE_WORK/own-fpga"
+          got=$(sha256sum "$E200_RELEASE_WORK/own-fpga/$asset" | cut -d' ' -f1)
+          [ "$got" = "$expected" ] || { echo "FPGA bitstream SHA256 mismatch: $got" >&2; exit 1; }
+          mv "$E200_RELEASE_WORK/own-fpga/$asset" "$E200_RELEASE_WORK/own-fpga/system_top.bit"
       - name: Build and collect corresponding software sources
         shell: bash
         run: |
