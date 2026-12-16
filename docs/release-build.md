@@ -35,6 +35,9 @@ required. The pinned ADI HDL source is fetched and checked against
 package stage needs the project FPGA bitstream at `work/own-fpga/system_top.bit`
 (build it with `scripts/fpga/fpga-build.sh` using a Vivado image, or take
 `e200-system_top.bit` from a release bundle and pass `E200_FPGA_BIT=/path`).
+The release-draft workflow downloads the pinned `e200-system_top.bit` release
+asset recorded under `bitstream` in `configs/fpga.lock.json` and verifies its
+SHA256 before building.
 
 The stages are also individually available:
 
