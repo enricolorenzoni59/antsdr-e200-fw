@@ -27,10 +27,14 @@ only the FIT (kernel, rootfs and FPGA payload) changed.
 | Boot | `6.12.122-gb486fe824008-dirty`; AD9361 and IIO devices present; RX scan channels = 2 (single RX default); Ethernet up; no oops/BUG/WARNING in dmesg |
 | `e200-selftest --rx-channels 1 --seconds 30` | PASS, all 22 checks |
 | Native RX 24 MS/s, NB=32, 120 s | 23.916 MS/s average, DMA overflow register 0 at every 10 s poll |
-| Native RX 24 MS/s, NB=32, 600 s | 23.983 MS/s average, exit 0; overflow register 0 at every poll through 580 s, sticky `0x4` at the final 590 s poll (repeated polling contexts; 24 MS/s is the documented CPU limit, see #52) |
-| Native RX 23 MS/s, NB=32, 600 s | 22.983 MS/s average, exit 0; overflow register 0 at every poll through 580 s, sticky `0x4` at the final 590 s poll (periodic polling contexts) |
+| Native RX 24 MS/s, NB=32, 600 s, single persistent context | 23.999 MS/s average, 0 errors; overflow register 0 at +3 s clear and +595 s read from the same context (no extra polling contexts) |
+| Native RX 24 MS/s, NB=32, 600 s, separate polling contexts | 23.983 MS/s average, exit 0; overflow register 0 at every poll through 580 s, sticky `0x4` at the final 590 s poll (repeated polling contexts; 24 MS/s is the documented CPU limit, see #52) |
+| Native RX 23 MS/s, NB=32, 600 s, separate polling contexts | 22.983 MS/s average, exit 0; overflow register 0 at every poll through 580 s, sticky `0x4` at the final 590 s poll (periodic polling contexts) |
 | Native TX 20 MS/s, NB=32, 60 s | exit 0, 19.873 MS/s effective, TX underflow register 0 at every poll from +10 s (cleared at +3 s) |
 | Legacy 0.26 TX 9.14 MS/s, KBUFS=32, 60 s | exit 0, 9.241 MS/s effective, TX underflow register 0 at every poll |
+| Native TX 20 MS/s, NB=32, 600 s | exit 0, 19.986 MS/s effective, TX underflow register 0 at every poll through 580 s, `0x1` at the final 590 s poll (end-of-stream/idle behavior as in earlier records) |
+| Legacy 0.26 TX 9.14 MS/s, KBUFS=32, 600 s | exit 0, 9.151 MS/s effective, TX underflow register 0 at every poll through 580 s, `0x1` at the final 590 s poll (end-of-stream/idle behavior) |
+| New SSH connections during RX | Three new TCP connections to board sshd port 22 (banner exchange) during a 30 s persistent-context 24 MS/s RX capture: no overflow (0x0 at +3 s clear and +25 s read), 23.974 MS/s; full authenticated board SSH login from the test host still hangs and was not re-tested |
 | Internal TX→RX loopback (DDS tones, 1000 MHz TX/RX LO) | 5 MHz bypass peak 5.0025 MHz; 5 MHz tone rejected in 3.84 MS/s decimated path; 100 kHz tone received at 97.5 kHz in 3.84 MS/s decimated path |
 | Switch to 2R2T via `e200.cfg=1` | U-Boot `fatwrite` + reboot; kernel `6.12.122-gb486fe824008-dirty`; RX scan channels = 4 |
 | Dual-RX loopback, 5 MHz tone, bypass 30.72 MS/s | RX1 and RX2 peak 5.0025 MHz; RX1 -12.27 dBFS, RX2 -11.98 dBFS; lag 0 samples, correlation 0.998754 |
@@ -49,8 +53,5 @@ with DDS tones after the stream tests.
 
 - RF-receiver measurement of TX output gaps (no RTL-SDR was attached during
   this session).
-- Physical cold boot, 10-minute TX runs and new-SSH-session RX overflow.
-- A 1R1T 10-minute RX run with a single persistent libiio context and no
-  periodic polling contexts (the 600 s runs streamed at 22.98/23.98 MS/s with
-  0 client errors, but the sticky overflow bit appeared at the final 590 s poll).
+- Physical cold boot and a full authenticated new-SSH-session RX overflow re-test (new TCP SSH connections only were checked above).
 - RF receiver level/clipping checks and RF-gap measurement.

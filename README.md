@@ -24,10 +24,12 @@ native RX at 24 MS/s for 120 s without overflow, 2R2T 4-channel soak at
 TX at 20 MS/s and legacy TX at 9.14 MS/s for 60 s each without underflow while
 streaming, and internal TX→RX loopback; see
 [the validation record](docs/validation-2026-12-16-kernel-6.12.122.md).
-The 600 s 1R1T RX runs at 24 and 23 MS/s completed with 0 client errors, but
-the sticky overflow bit appeared at the final poll; a clean persistent-context
-10-minute 1R1T run, TX RF-gap measurement with a receiver, physical cold boot,
-10-minute TX runs and new-SSH-session RX overflow remain pending.
+A 600 s 1R1T native RX run at 24 MS/s with one persistent context measured
+23.999 MS/s with 0 errors and overflow 0 at +3 s and +595 s; 600 s native TX
+at 20 MS/s and legacy 0.26 TX at 9.14 MS/s had no underflow while streaming
+(end-of-stream idle bit at the final poll). TX RF-gap measurement with a
+receiver, physical cold boot and a full authenticated new-SSH-session RX
+overflow re-test remain pending.
 
 At 24 MS/s the board CPU is at its limit: new SSH sessions or libiio contexts
 during RX can cause overflow, so connect before capture or use 23 MS/s. See the
