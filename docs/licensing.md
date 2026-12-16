@@ -207,6 +207,6 @@ E200_DOCKER_SUDO=1 bash scripts/build/release.sh sources
 
 Output: `work/release/package/source-materials/`, with a hashed inventory.
 Source archives and patches are review materials, not a declaration that the
-remaining vendor BOOT.BIN/FSBL/FPGA review or runtime license inventory is complete.
+runtime license inventory has been independently reviewed.
 Project files are selected from Git's tracked list; untracked local files are
 not swept into the source archive. A dirty checkout is rejected.
