@@ -3,10 +3,12 @@
 Modern Linux firmware for **ANTSDR E200**, with libiio network streaming and a
 Docker build that assembles a complete microSD image. Independent community project.
 
-**Developer preview:** this candidate runs ADI Linux **6.12.122** and native
-**libiio 1.1.0** (upstream `main` 53e7a2a8) throughout the firmware, including
-iiod, local tools and libad9361. Legacy network clients remain supported. The
-old library, ABI shim and recovery daemon are removed.
+**Developer preview:** this candidate runs ADI Linux **6.12.122** (ADI base
+`b486fe824008` + stable, GCC 15), **Buildroot 2026.11** (Arm GNU 15.2.rel1,
+profile `iq24-bash`) and native **libiio/iiod 1.1.0** (upstream `main`
+`019b292e`, with the E200 iiod patches) throughout the firmware, including local
+tools and libad9361. Legacy network clients remain supported. The old library,
+v0 ABI shim and recovery daemon are removed.
 
 The Linux 6.12.120 image passed these checks:
 
@@ -87,7 +89,7 @@ this is a source/build comparison, not a performance ranking or binary audit.
 
 | Firmware | Main purpose | Linux | Userspace | Boot / FPGA |
 | --- | --- | --- | --- | --- |
-| **This project, current candidate** | IIO IQ streaming; initial scope single RX | ADI **6.12.122**, GCC 15 | **Buildroot 2026.08.2**, BusyBox + Bash; native libiio/iiod **1.1.0** (upstream main), libad9361 v1 API port | U-Boot SPL + U-Boot **2026.10** built from source; official v0.39 FPGA; SD, rootfs in RAM |
+| **This project, current candidate** | IIO IQ streaming; initial scope single RX | ADI **6.12.122**, GCC 15 | **Buildroot 2026.11**, Arm GNU 15.2.rel1, profile `iq24-bash`; native libiio/iiod **1.1.0** (upstream main `019b292e` + E200 iiod patches), libad9361 v1 API port | U-Boot SPL + U-Boot **2026.10** built from source; own `projects/e200` bitstream on ADI HDL; boot-time 1R1T/2R2T via FAT `/e200.cfg` (single RX default); SD flash tool `e200-flash.py`; rootfs in RAM |
 | [MicroPhase IIO / v0.39](https://github.com/MicroPhase/antsdr-fw-patch) | Original Pluto-derived ANTSDR firmware | ADI **6.1.0** | **Buildroot 2023.02.5**, libiio 0.26 | Vendor U-Boot **2016.07** + FSBL; IIO FPGA |
 | [m1nl/e200-fw](https://github.com/m1nl/e200-fw) | Modernized E200 IIO firmware | ADI **6.1.70** | **Buildroot 2025.05.2**, libiio 0.26 | U-Boot **2016.07** + FSBL; rebuilds E200 HDL with Vivado 2023.2 |
 | [Tezuka / E200 profile](https://github.com/F5OEO/tezuka_fw) | Multi-board SDR, IIO, Maia-SDR and dashboard | ADI **6.12.77** | **Buildroot 2026.02**, integrated SDR apps | U-Boot **2025.01**; supplied E200 FSBL/FPGA, SD boot |
@@ -95,10 +97,12 @@ this is a source/build comparison, not a performance ranking or binary audit.
 | [OpenWiFi, Buildroot path](https://github.com/open-sdr/openwifi) | FPGA-based **802.11 Wi-Fi** | ADI **6.12.0** source pin | **Buildroot 2025.02.11**, OpenWiFi drivers/tools | Xilinx U-Boot **2024.01 / 2024.2**, SPL; Wi-Fi FPGA |
 | [MicroPhase PYNQ](https://github.com/MicroPhase/antsdr-pynq) | Python/Jupyter and FPGA overlays | PetaLinux **2022.1** recipe; exact kernel unverified | PYNQ image/Jupyter; exact rootfs version unverified | E200 BOOT.BIN with FSBL/U-Boot; overlay workflow |
 
-Our changes are the modern kernel/rootfs, patched IIO transport, Docker image
-assembly and automated checks. **The bootloader and FPGA remain vendor inputs.**
-Tezuka already offers E200 release packages and a newer boot stack; our scope
-focuses on the documented IIO transport and qualification procedure.
+Our changes are the modern kernel/rootfs, patched IIO transport, own FPGA
+bitstream on ADI HDL, bootloader built from source, boot-time 1R1T/2R2T
+selection, SD flash tool, Docker image assembly and automated checks. **No
+vendor boot or FPGA binary is used.** Tezuka already offers E200 release
+packages and a newer boot stack; our scope focuses on the documented IIO
+transport and qualification procedure.
 UHD, OpenWiFi and PYNQ have different application stacks and are not drop-in IIO
 replacements. [Pinned sources and comparison details](docs/firmware-comparison.md).
 
