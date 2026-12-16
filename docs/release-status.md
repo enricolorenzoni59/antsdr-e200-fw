@@ -26,11 +26,15 @@ tested by replacing only the FIT on the dev7 test card (identical `BOOT.bin`,
 - native TX at 20 MS/s and legacy 0.26 TX at 9.14 MS/s for 60 s each without
   underflow while streaming;
 - internal TX→RX loopback (DDS tones);
-- 600 s 1R1T RX runs at 24 MS/s and 23 MS/s (23.98 / 22.98 MS/s, 0 client
-  errors); the sticky overflow bit appeared at the final 590 s poll in both
-  runs, matching the documented 24 MS/s CPU limit and periodic polling contexts
-  (#52), so no clean no-overflow 10-minute 1R1T claim is made;
+- 600 s 1R1T native RX at 24 MS/s with a single persistent libiio context:
+  23.999 MS/s average, 0 errors, overflow register 0 at +3 s and +595 s;
 - 2R2T 10-minute soak at 3.84 MS/s (4 channels, 0 errors);
+- 600 s native TX at 20 MS/s: 19.986 MS/s effective, 0 underflow while
+  streaming (the idle end-of-stream bit set at the final poll, as previously);
+- 600 s legacy 0.26 TX at 9.14 MS/s: 9.151 MS/s effective, 0 underflow while
+  streaming (same end-of-stream idle bit);
+- three new SSH TCP connections during 30 s RX at 24 MS/s: no overflow; full
+  authenticated SSH login unavailable from the test host;
 - boot-time return to 2R2T (`e200.cfg=1`): 4 RX scan channels; dual-RX loopback
   matched RX1/RX2 at 5 MHz bypass and 97.5 kHz decimated, suppressed the 5 MHz
   tone in the decimated path, lag 0; restored to `e200.cfg=0` (2 channels) with
@@ -46,10 +50,8 @@ channel and path checks, and `e200.cfg` switching. See the
 Still pending for the 6.12.122 candidate:
 
 - physical cold boot;
-- persistent-context 1R1T 10-minute RX without periodic polling contexts;
-- 10-minute TX runs;
 - TX RF-gap measurement with a receiver;
-- new-SSH-session RX overflow re-test.
+- full authenticated new-SSH-session RX overflow re-test.
 
 The historical entries below are unchanged.
 
