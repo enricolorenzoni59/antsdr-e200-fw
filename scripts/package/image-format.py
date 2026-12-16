@@ -8,6 +8,7 @@ BOOTARGS = ('console=ttyPS0,115200 maxcpus=1 root=/dev/ram0 rw '
             'rootfstype=ramfs rdinit=/bin/sh clk_ignore_unused panic=0')
 DISABLED = ('/axi/spi@e000d000', '/axi/mmc@e0100000', '/axi/mmc@e0101000')
 ADDRESSES = {'system_top.bit': 0x00100000, 'zynq-e200-ram.dtb': 0x02000000,
+             'zynq-e200-dual-rx-ram.dtb': 0x02010000,
              'uImage': 0x02080000, 'rootfs.cpio.uboot': 0x04000000}
 
 

@@ -81,6 +81,7 @@ def main():
         shutil.copy2(toolchain / name, output / ('arm-' + name))
     sources = {
         'kernel': work / 'next/kernel612/modern-linux',
+        'hdl-adi': work / 'baseline/hdl-adi',
         'buildroot-2026.11': work / 'bash/modern-buildroot',
         'buildroot-sdk14-recipes': work / 'baseline/modern-buildroot',
         'br2-external': work / 'bash/modern-br2-external',
@@ -123,8 +124,12 @@ def main():
     report = {'status': 'SOFTWARE SOURCE MATERIALS COLLECTED; NOT BINARY RELEASE CLEARANCE',
               'project_commit': project_commit,
               'source_revisions': revisions, 'arm_sources': arm_source,
+              'fpga_hdl': {'repo': json.loads((ROOT / 'configs/fpga.lock.json').read_text())['hdl']['repo'],
+                           'commit': revisions['hdl-adi'],
+                           'audit': 'configs/adi-hdl-files.json',
+                           'license_summary': 'ADIBSD (dual GPL-2.0/ADIBSD, used under ADIBSD) + project GPL-3.0-or-later'},
               'remaining': ['Review the actual target runtime license inventory',
-                            'Collect/reconcile the vendor FPGA bitstream sources/notices',
+                            'Review the audited ADI HDL list and good-faith provenance statement',
                             'Qualify the exact SD artifact on hardware'],
               'files': {str(path.relative_to(output)): digest(path)
                         for path in sorted(output.rglob('*')) if path.is_file()}}

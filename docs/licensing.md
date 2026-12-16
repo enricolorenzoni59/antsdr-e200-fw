@@ -44,12 +44,51 @@ from the pinned upstream release and `board/antsdr-e200/u-boot`
 ([#58](https://github.com/enricolorenzoni59/antsdr-e200-fw/issues/58)): GPL-2.0+
 with file-level notices, source in `u-boot.tar.gz` and texts under `u-boot/` in
 the notices bundle. MicroPhase's FSBL and U-Boot 2016.07 are no longer used.
-Release drafts do not redistribute MicroPhase's FPGA bitstream: the published
-SD image has those bytes zeroed, and `e200-sd-assemble.py` restores them on the
-user's machine from the official MicroPhase v0.39 archive, verified by SHA256
-(see [draft release preparation](release-draft.md)). The FPGA HDL licensing
-questions below therefore do not block a binary release; the vendor U-Boot and
-FSBL questions no longer apply.
+The FPGA bitstream is this project's own build (next section). Release drafts
+distribute the complete `e200-sd.img.xz` directly; no vendor archive is
+downloaded, redacted or assembled. `configs/vendor-v039-artifacts.json` is kept
+only as historical provenance and for vendor-release monitoring; it is not part
+of the release build path.
+
+## E200 HDL project (issue #78)
+
+The E200 bitstream is built from ADI HDL `065c8f186ef87ff049d279ed5859ee8d97d91808`
+plus our own `projects/e200` files. Those files are derived from ADI's
+`projects/pluto` but are our `GPL-3.0-or-later` sources, not copies of the ADI
+HDL. No MicroPhase HDL is part of the bitstream. Every file added by
+`patches/fpga/*.patch` is recorded in `configs/hdl-provenance.json` with its
+origin and license. To verify the tree from a clean checkout:
+
+```sh
+python3 scripts/fpga/check-provenance.py .
+# inside the FPGA build, with the pinned HDL tree:
+python3 scripts/fpga/check-provenance.py . --hdl-tree work/hdl
+```
+
+The 144 ADI HDL files compiled into this bitstream are audited in
+`configs/adi-hdl-files.json`. Each module carries a dual GPL-2.0/ADIBSD header;
+this project takes them under **ADIBSD** (permissive, GPL-3-compatible). Two
+headerless `localparam` includes (`library/axi_dmac/inc_id.vh`, `resp.vh`) are
+part of the axi_dmac module under the same dual license. Testbenches are not
+part of the build. No file is GPL-2-only, LGPL, unlicensed, or from MicroPhase.
+The build scripts (`*.tcl`, constraints) are BSD-1-Clause. The bitstream is
+generated with Vivado 2023.2; the tool and generated IP sources are not
+distributed. E200 pin facts come from the public reduced schematic; the XDC is
+our own expression. The ADI HDL license texts (`LICENSE`, `LICENSE_ADIBSD`,
+`LICENSE_GPL2`, `LICENSE_BSD-1-Clause`) are shipped in the notices bundle under
+`adi-hdl/`, and the pinned ADI HDL source is in `source-materials.tar.gz`
+(`hdl-adi.tar.gz`) together with the project patch series.
+
+**Good-faith license statement.** We have audited the provenance of the FPGA
+HDL sources: ADI modules are ADIBSD (dual GPL-2.0/ADIBSD), project-owned HDL
+files are GPL-3.0-or-later, and no vendor, LGPL or unlicensed HDL file is
+compiled into the bitstream. Corresponding sources and license texts are
+included in the release bundle. We believe in good faith that distributing the
+bitstream and this source bundle complies with those licenses. This is an
+engineering provenance audit, not legal advice or a legal warranty; a
+professional review is recommended before a stable release. This project is
+not affiliated with or endorsed by Analog Devices or MicroPhase; AD9361, Zynq
+and other product names are used descriptively.
 
 ## Runtime license review (2026-12-04, image `5815b7e0…`)
 

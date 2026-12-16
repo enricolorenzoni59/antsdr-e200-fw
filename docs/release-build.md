@@ -30,8 +30,11 @@ The default output is
 `build/image.raw`, copied from the verified package, with `build/image.raw.sha256`.
 Set `E200_RELEASE_WORK` to an absolute, new work directory to isolate a build.
 No prior laboratory artifact, proprietary tool installation or SSH access is
-required. The official vendor archive is fetched directly and checked against
-`configs/vendor-v039-artifacts.json`; no downloaded boot binaries are in Git.
+required. The pinned ADI HDL source is fetched and checked against
+`configs/fpga.lock.json`; no downloaded boot binaries are in Git. The release
+package stage needs the project FPGA bitstream at `work/own-fpga/system_top.bit`
+(build it with `scripts/fpga/fpga-build.sh` using a Vivado image, or take
+`e200-system_top.bit` from a release bundle and pass `E200_FPGA_BIT=/path`).
 
 The stages are also individually available:
 
@@ -91,8 +94,7 @@ experimental byproducts, outside this release scope; do not flash them.
 
 `BOOT.bin` is the U-Boot SPL built by the `uboot` stage; it and `u-boot.img`
 must match the SHA256 in `configs/u-boot.lock.json`. Images before this change
-used MicroPhase's official v0.39 BOOT.BIN
-(`d3b30bc1bdda7872d05b976e7ec2841a40287a85272003bee1bf7d4fdae8ccb0`).
+used MicroPhase's official v0.39 BOOT.BIN; that vendor input is no longer used.
 The public build's hash checks do not make it the same hardware-qualified image.
 
 ## Distribution
@@ -107,4 +109,4 @@ To collect the corresponding software sources after a successful build, use
 checkout and the same `E200_RELEASE_WORK`. This is an explicit distribution
 preparation step, separate from SD generation. It verifies and includes Arm's
 297 MiB corresponding-source archive; allow additional disk space for sources.
-See [licensing](licensing.md) for the remaining vendor artifact review.
+See [licensing](licensing.md) for the HDL audit and good-faith license statement.
