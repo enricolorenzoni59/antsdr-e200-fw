@@ -14,10 +14,11 @@ also used by the v0.39 baseline. Its component gitlinks select
 [Linux 6.1.0](https://github.com/analogdevicesinc/linux/blob/f3da30df60047dc5a0b8fa8c640be774e0f784d9/Makefile),
 [Buildroot 2023.02.5](https://github.com/analogdevicesinc/buildroot/blob/e783aadccebad3413b3d60fcfe98a25eb395d839/Makefile),
 and [U-Boot 2016.07](https://github.com/analogdevicesinc/u-boot-xlnx/blob/90401ce9ce029e5563f4dface63914d42badf5bc/Makefile).
-Our release recipe reuses the official v0.39 BOOT.BIN and FPGA, with hashes in
-[the vendor lock](../configs/vendor-v039-artifacts.json). It does not modernize
-that bootloader or rebuild FPGA logic. The vendor's separate mesh release is not
-the IIO baseline.
+The earlier release recipe reused the official v0.39 BOOT.BIN and FPGA, with
+hashes kept in [the vendor lock](../configs/vendor-v039-artifacts.json) as
+historical provenance. The current recipe instead builds U-Boot and the FPGA
+bitstream from source (see below). The vendor's separate mesh release is not the
+IIO baseline.
 
 **m1nl/e200-fw:** an especially relevant E200 IIO alternative, inspected at
 [`0d13eda`](https://github.com/m1nl/e200-fw/tree/0d13eda1b4cb16e4efca89f8d3631543838ac5df).
@@ -37,9 +38,12 @@ selects Vivado 2023.2 and builds HDL, FSBL and BOOT.bin. The
 selects an internal GCC 13 toolchain and glibc. There were no GitHub releases at
 inspection. This is not evidence that it does not work; hardware qualification
 and sustained-RX performance were not verified here. Relative to that project,
-our selected changes are Linux 6.12.122, Buildroot 2026.08.2, patched iiod 1.0 and
-Docker assembly from existing vendor boot/FPGA inputs. No performance superiority
-is claimed, and no implementation files were imported from this review.
+our selected changes are Linux 6.12.122, Buildroot 2026.11 (Arm GNU 15.2.rel1,
+profile `iq24-bash`), native libiio/iiod 1.1.0 (upstream main `019b292e` with the
+E200 iiod patches), U-Boot SPL/U-Boot 2026.10 built from source, the own
+`projects/e200` FPGA bitstream on ADI HDL, boot-time 1R1T/2R2T selection and
+Docker assembly. No performance superiority is claimed, and no implementation
+files were imported from this review.
 
 ## Tezuka: a direct modern SDR alternative
 

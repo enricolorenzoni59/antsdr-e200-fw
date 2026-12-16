@@ -4,7 +4,7 @@
 
 | Item | Value |
 | --- | --- |
-| Source branch | `bump/linux-stable` merged with `main` (`fcd9056`) |
+| Source | `main` at `2504f8f` (code identical to the `241112e` build; later commits docs only) |
 | Build | self-hosted E200 runner, `kernel` and `package` stages |
 | SD image SHA256 | `4602d180fd385730b10fd165f1c13d1043256c3e689901c3ec32a41967c9daff` |
 | FIT `e200.itb` SHA256 | `585c85cbf9f7ec33fa7f8615e783f79a7a85d90c36a23578d6c1e642ee1bcf23` (23,907,029 bytes) |
@@ -27,9 +27,17 @@ only the FIT (kernel, rootfs and FPGA payload) changed.
 | Boot | `6.12.122-gb486fe824008-dirty`; AD9361 and IIO devices present; RX scan channels = 2 (single RX default); Ethernet up; no oops/BUG/WARNING in dmesg |
 | `e200-selftest --rx-channels 1 --seconds 30` | PASS, all 22 checks |
 | Native RX 24 MS/s, NB=32, 120 s | 23.916 MS/s average, DMA overflow register 0 at every 10 s poll |
+| Native RX 24 MS/s, NB=32, 600 s | 23.983 MS/s average, exit 0; overflow register 0 at every poll through 580 s, sticky `0x4` at the final 590 s poll (repeated polling contexts; 24 MS/s is the documented CPU limit, see #52) |
+| Native RX 23 MS/s, NB=32, 600 s | 22.983 MS/s average, exit 0; overflow register 0 at every poll through 580 s, sticky `0x4` at the final 590 s poll (periodic polling contexts) |
 | Native TX 20 MS/s, NB=32, 60 s | exit 0, 19.873 MS/s effective, TX underflow register 0 at every poll from +10 s (cleared at +3 s) |
 | Legacy 0.26 TX 9.14 MS/s, KBUFS=32, 60 s | exit 0, 9.241 MS/s effective, TX underflow register 0 at every poll |
 | Internal TX→RX loopback (DDS tones, 1000 MHz TX/RX LO) | 5 MHz bypass peak 5.0025 MHz; 5 MHz tone rejected in 3.84 MS/s decimated path; 100 kHz tone received at 97.5 kHz in 3.84 MS/s decimated path |
+| Switch to 2R2T via `e200.cfg=1` | U-Boot `fatwrite` + reboot; kernel `6.12.122-gb486fe824008-dirty`; RX scan channels = 4 |
+| Dual-RX loopback, 5 MHz tone, bypass 30.72 MS/s | RX1 and RX2 peak 5.0025 MHz; RX1 -12.27 dBFS, RX2 -11.98 dBFS; lag 0 samples, correlation 0.998754 |
+| Dual-RX loopback, 5 MHz tone, decimated 3.84 MS/s | Suppressed on both: RX1 strongest noise -79.40 dBFS, RX2 -70.24 dBFS; no coherent 5 MHz tone |
+| Dual-RX loopback, 100 kHz tone, decimated 3.84 MS/s | RX1 and RX2 peak 97.5 kHz; RX1 -17.98 dBFS, RX2 -18.57 dBFS; lag 0 samples, correlation 0.999778 |
+| 2R2T soak, 4 channels, 3.84 MS/s, 600 s | 2,303,983,616 samples, 3.84 MS/s average, 0 errors |
+| Restore `e200.cfg=0` | Reboot to single RX; 2 RX scan channels; kernel 6.12.122; ping 3/3, `iio_info` connected with 4 IIO devices; dmesg no oops/BUG/WARNING |
 | dmesg after all runs | no oops, BUG or WARNING |
 
 TX streams were fed with a continuous waveform through native libiio 1.1.0
@@ -41,7 +49,8 @@ with DDS tones after the stream tests.
 
 - RF-receiver measurement of TX output gaps (no RTL-SDR was attached during
   this session).
-- Physical cold boot, 10-minute runs and new-SSH-session RX overflow (these
-  remain pending as in the earlier validation records).
-- Dual-RX boot/stream re-validation on this kernel build (device tree included
-  and built; 1R1T was tested).
+- Physical cold boot, 10-minute TX runs and new-SSH-session RX overflow.
+- A 1R1T 10-minute RX run with a single persistent libiio context and no
+  periodic polling contexts (the 600 s runs streamed at 22.98/23.98 MS/s with
+  0 client errors, but the sticky overflow bit appeared at the final 590 s poll).
+- RF receiver level/clipping checks and RF-gap measurement.

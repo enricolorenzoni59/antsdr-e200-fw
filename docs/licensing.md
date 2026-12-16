@@ -131,7 +131,7 @@ The actual v0.39 `e200.zip` contains `e200/build/LICENSE.html` (SHA256 recorded
 in `configs/vendor-v039-artifacts.json`). Its package inventory names Linux,
 U-Boot, libiio and other old rootfs components, including an unknown external
 toolchain license entry. It is an inventory of the vendor image, not our new
-Buildroot 2026.08.2 rootfs or a complete component-level FPGA/FSBL inventory.
+Buildroot 2026.11 rootfs or a complete component-level FPGA/FSBL inventory.
 Its inherited written-offer text assumes the recipient built from source;
 it must not be copied as our own binary distribution statement.
 
@@ -207,6 +207,6 @@ E200_DOCKER_SUDO=1 bash scripts/build/release.sh sources
 
 Output: `work/release/package/source-materials/`, with a hashed inventory.
 Source archives and patches are review materials, not a declaration that the
-remaining vendor BOOT.BIN/FSBL/FPGA review or runtime license inventory is complete.
+runtime license inventory has been independently reviewed.
 Project files are selected from Git's tracked list; untracked local files are
 not swept into the source archive. A dirty checkout is rejected.

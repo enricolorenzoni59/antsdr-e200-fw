@@ -1,8 +1,57 @@
 # Qualification status
 
-Developer preview. The current candidate runs Linux 6.12.120 and native libiio
-1.1.0 (upstream `main` 53e7a2a8) for all firmware libraries, tools and iiod,
-without the v0 ABI shim. It retains v0 network protocol support.
+Developer preview. The current candidate runs Linux 6.12.122 (ADI base
+`b486fe824008` + stable series, GCC 15), Buildroot 2026.11 (Arm GNU 15.2.rel1,
+profile `iq24-bash`) and native libiio/iiod 1.1.0 (upstream `main` `019b292e`,
+with the E200 iiod patches) for all firmware libraries, tools and iiod, without
+the v0 ABI shim. It retains v0 network protocol support.
+
+## main 2504f8f candidate, own FPGA bitstream, Linux 6.12.122 (2026-12-16)
+
+`main` at `2504f8f` (PRs #80, #76 and #67) builds a candidate with own FPGA
+bitstream, U-Boot SPL + U-Boot 2026.10 built from source, Linux 6.12.122,
+Buildroot 2026.11 and libiio/iiod 1.1.0 (`019b292e`). Boot-time 1R1T/2R2T
+selection uses FAT `/e200.cfg` (single RX default); `e200-flash.py` writes and
+verifies the SD card. No MicroPhase HDL, boot binary or v0 ABI shim is used.
+
+The Linux 6.12.122 image has SHA256
+`4602d180fd385730b10fd165f1c13d1043256c3e689901c3ec32a41967c9daff` and was
+tested by replacing only the FIT on the dev7 test card (identical `BOOT.bin`,
+`u-boot.img`, `uEnv.txt` and `e200.cfg`). Verified:
+
+- boot with kernel 6.12.122, AD9361/IIO devices, single-RX default and no
+  oops/BUG/WARNING in dmesg;
+- local self-test (22 checks);
+- native RX at 24 MS/s for 120 s without overflow;
+- native TX at 20 MS/s and legacy 0.26 TX at 9.14 MS/s for 60 s each without
+  underflow while streaming;
+- internal TX→RX loopback (DDS tones);
+- 600 s 1R1T RX runs at 24 MS/s and 23 MS/s (23.98 / 22.98 MS/s, 0 client
+  errors); the sticky overflow bit appeared at the final 590 s poll in both
+  runs, matching the documented 24 MS/s CPU limit and periodic polling contexts
+  (#52), so no clean no-overflow 10-minute 1R1T claim is made;
+- 2R2T 10-minute soak at 3.84 MS/s (4 channels, 0 errors);
+- boot-time return to 2R2T (`e200.cfg=1`): 4 RX scan channels; dual-RX loopback
+  matched RX1/RX2 at 5 MHz bypass and 97.5 kHz decimated, suppressed the 5 MHz
+  tone in the decimated path, lag 0; restored to `e200.cfg=0` (2 channels) with
+  network, iiod and clean dmesg verified.
+
+The own-bitstream dev7 image (Linux 6.12.120, SHA256
+`678bf51ca1b7cf9469f344239e48c40978ba3f7bfa75d6df6d7af990f7193660`) additionally
+passed 10-minute soaks (1R1T 24 MS/s, 2R2T 3.84 MS/s, no errors), dual-RX
+channel and path checks, and `e200.cfg` switching. See the
+[dev7 validation record](validation-2026-12-15-dev7.md) and the
+[6.12.122 validation record](validation-2026-12-16-kernel-6.12.122.md).
+
+Still pending for the 6.12.122 candidate:
+
+- physical cold boot;
+- persistent-context 1R1T 10-minute RX without periodic polling contexts;
+- 10-minute TX runs;
+- TX RF-gap measurement with a receiver;
+- new-SSH-session RX overflow re-test.
+
+The historical entries below are unchanged.
 
 ## main 957a4aa image, U-Boot 2026.10 (2026-12-07)
 
