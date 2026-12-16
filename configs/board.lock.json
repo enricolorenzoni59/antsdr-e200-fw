@@ -1,7 +1,7 @@
 {
   "board": "ANTSDR E200",
   "dtb_sha256": "80ce85c582af1ccab76ae02ca3faa532b3f89181045cfe3fe80dd5e5680f263b",
-  "source": "Pinned E200 device tree with retained vendor FPGA; changes require board review.",
+  "source": "Pinned E200 device trees for the project-owned FPGA bitstream; changes require board review.",
   "dual_dtb_sha256": "f4f052d0118559f3a812c4969bbf7a9f2363055aa669cdc728131cd36c1ba5b1",
   "dual_dtb_note": "Experimental zynq-e200-dual-rx.dtb, built from the same 6.12 tree with the VCXO node removed."
 }

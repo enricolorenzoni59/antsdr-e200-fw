@@ -5,7 +5,7 @@ project=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 if [[ ${1:-} == --help ]]; then
     echo 'Usage: ./build.sh (builds build/image.raw)'
     echo 'Requires Linux x86-64, a non-root user, Git and Docker.'
-    echo 'Optional: E200_JOBS=2, E200_RELEASE_WORK=/absolute/new/directory, E200_DOCKER_SUDO=0|1'
+    echo 'Optional: E200_JOBS=2, E200_RELEASE_WORK=/absolute/new/directory, E200_DOCKER_SUDO=0|1, E200_FPGA_BIT=/path/system_top.bit'
     echo '          E200_BUILDER_REGISTRY=ghcr.io/<owner> (pull prebuilt builder images)'
     exit 0
 fi

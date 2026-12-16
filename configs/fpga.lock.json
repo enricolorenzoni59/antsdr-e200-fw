@@ -1,5 +1,5 @@
 {
-  "description": "Sources and tools for the E200 FPGA bitstream (issue #78): our own projects/e200 on top of ADI HDL.",
+  "description": "Sources and tools for the E200 FPGA bitstream: the project-owned projects/e200 on top of ADI HDL.",
   "vivado": {
     "version": "2023.2",
     "image": "e200-vivado:2023.2",
@@ -8,12 +8,15 @@
   "hdl": {
     "repo": "https://github.com/analogdevicesinc/hdl.git",
     "commit": "065c8f186ef87ff049d279ed5859ee8d97d91808",
-    "note": "ADI HDL pin used by plutosdr-fw 9e90bce. All files carry their own SPDX header (ADIBSD)."
+    "note": "ADI HDL pin used by plutosdr-fw 9e90bce. Files compiled into the E200 bitstream are audited in configs/adi-hdl-files.json: dual GPL-2.0/ADIBSD, used under ADIBSD."
   },
   "patches": [],
   "local_patches": "patches/fpga/*.patch",
   "project": "e200",
-  "expected": {
-    "note": "No vendor payload is reproduced: the E200 project is ours (issue #78). Compare timing and behaviour, not the configuration hash."
+  "provenance": {
+    "audit": "configs/adi-hdl-files.json",
+    "project_manifest": "configs/hdl-provenance.json",
+    "checker": "scripts/fpga/check-provenance.py",
+    "license_summary": "ADI HDL modules ADIBSD (dual GPL-2.0/ADIBSD); project-owned HDL files GPL-3.0-or-later; bitstream built with Vivado 2023.2; no vendor HDL"
   }
 }

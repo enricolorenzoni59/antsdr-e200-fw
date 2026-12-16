@@ -33,8 +33,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     for name in ('kernel', 'rootfs', 'fpga', 'output'):
         p.add_argument('--' + name, type=Path, required=True)
-    p.add_argument('--fpga-sha256', default='c73eb2787b0afbe8af1081be4cd4ff6d676789e91dd8f3fdd83158f58f86d423',
-                   help='expected system_top.bit SHA256 (default: vendor v0.39)')
+    p.add_argument('--fpga-sha256', required=True, help='expected system_top.bit SHA256')
     a = p.parse_args()
     boot = a.kernel / 'arch/arm/boot'
     original = (boot / 'dts/xilinx/zynq-e200.dtb').read_bytes()
@@ -69,7 +68,6 @@ def main():
                 'profile': 'E200 single RX by default, dual-RX device tree included; Linux 6.12.120; BR2026.11 SDK14 Bash; iiod1; I16/Q16',
                 'dual_rx_dtb_verified': bool(dual_expected),
                 'fpga_sha256': a.fpga_sha256,
-                'fpga_is_vendor_v039': a.fpga_sha256 == 'c73eb2787b0afbe8af1081be4cd4ff6d676789e91dd8f3fdd83158f58f86d423',
                 'artifacts': {name: {'sha256': ram.sha(payload), 'bytes': len(payload)}
                               for name, payload in data.items()}}
     (a.output / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')

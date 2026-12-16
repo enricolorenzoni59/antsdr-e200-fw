@@ -24,13 +24,13 @@ during RX can cause overflow, so connect before capture or use 23 MS/s. See the
 ## Quick quick start: prebuilt image
 
 Published images will be listed under [GitHub Releases](https://github.com/enricolorenzoni59/antsdr-e200-fw/releases).
-For a published preview: download `e200-sd-novendor.img.xz`,
-`e200-sd-assembly.json`, `e200-sd-assemble.py` and `SHA256SUMS` and verify the
-checksums. Then run `python3 e200-sd-assemble.py`: it downloads the official
-MicroPhase v0.39 archive, verifies it, adds MicroPhase's FPGA bitstream (which
-this project does not redistribute) and writes `e200-sd.img`,
-byte-identical to the tested image. Write it to a microSD, then boot and
-connect Ethernet.
+For a published preview: download `e200-sd.img.xz`, `e200-flash.py` and
+`SHA256SUMS` and verify the checksums. Flash the whole card, for example
+`sudo python3 e200-flash.py --image e200-sd.img.xz --target /dev/sdX --configuration 1r1t`
+(`--configuration 2r2t` for dual RX; on macOS use `/dev/diskN`). The image is
+self-contained: this project's U-Boot SPL/U-Boot 2026.10, Linux and the own
+FPGA bitstream on ADI HDL, with no vendor HDL. Change mode later by editing
+`e200_2r2t=0` or `1` in `/e200.cfg` on the `E200BOOT` volume and rebooting.
 Each release includes `QUICKSTART.md`, its exact source commit and qualification status.
 Release drafts are maintainer review packages; a successful build is not a hardware test.
 See [draft release preparation](docs/release-draft.md). No binary release is cleared yet.
@@ -46,9 +46,12 @@ git clone https://github.com/enricolorenzoni59/antsdr-e200-fw.git && cd antsdr-e
 ./build.sh
 ```
 
-The script builds its Docker images, fetches pinned sources and verified vendor
-boot files, compiles Linux/userspace/iiod, runs native checks and packages the SD.
-It requests sudo for Docker only when needed. No Vivado installation is required.
+The script builds its Docker images, fetches pinned sources, compiles
+Linux/userspace/iiod, runs native checks and packages the SD. It requires the
+project FPGA bitstream at `work/release/own-fpga/system_top.bit`: build it with
+`scripts/fpga/fpga-build.sh` (Vivado image) or pass an existing
+`e200-system_top.bit` from a release with `E200_FPGA_BIT=/path/to/system_top.bit`.
+It requests sudo for Docker only when needed; packaging itself does not run Vivado.
 
 **Output:** `build/image.raw`, with `build/image.raw.sha256`.
 Detailed manifests remain under `work/release/package/`.

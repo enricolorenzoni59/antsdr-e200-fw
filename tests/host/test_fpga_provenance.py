@@ -25,14 +25,21 @@ def entry(path, license="GPL-3.0-or-later", origin="ours"):
     return {"path": path, "origin": origin, "license": license}
 
 
-def make_tree(tmp_path, lock, patch, provenance=None):
+ADI_COMMIT = "0" * 40
+ADI_MANIFEST = {"commit": ADI_COMMIT, "files": {"library/axi_test.v": "ADIBSD"}}
+
+
+def make_tree(tmp_path, lock, patch, provenance=None, adi=None):
     (tmp_path / "configs").mkdir()
     (tmp_path / "patches/fpga").mkdir(parents=True)
+    lock = dict(lock)
+    lock.setdefault("hdl", {"commit": ADI_COMMIT})
     (tmp_path / "configs/fpga.lock.json").write_text(json.dumps(lock))
     (tmp_path / "patches/fpga/0001-test.patch").write_text(patch)
     if provenance is None:
         provenance = manifest(entry(ADDED_PATH))
     (tmp_path / "configs/hdl-provenance.json").write_text(json.dumps(provenance))
+    (tmp_path / "configs/adi-hdl-files.json").write_text(json.dumps(adi or ADI_MANIFEST))
     return tmp_path
 
 
@@ -142,3 +149,48 @@ def test_bad_manifest_license_is_rejected(tmp_path):
     result = run(root)
     assert result.returncode == 1
     assert "disallowed license" in result.stderr
+
+
+def test_missing_adi_manifest_is_rejected(tmp_path):
+    root = make_tree(tmp_path, {"patches": []},
+                     NEW_FILE.format(spdx="// SPDX-License-Identifier: GPL-3.0-or-later"))
+    (root / "configs/adi-hdl-files.json").unlink()
+    result = run(root)
+    assert result.returncode == 1
+    assert "missing manifest configs/adi-hdl-files.json" in result.stderr
+
+
+def test_adi_manifest_pin_mismatch_is_rejected(tmp_path):
+    bad = {"commit": "f" * 40, "files": {"library/axi_test.v": "ADIBSD"}}
+    root = make_tree(tmp_path, {"patches": []},
+                     NEW_FILE.format(spdx="// SPDX-License-Identifier: GPL-3.0-or-later"), adi=bad)
+    result = run(root)
+    assert result.returncode == 1
+    assert "does not match configs/fpga.lock.json" in result.stderr
+
+
+def test_adi_manifest_disallowed_license_is_rejected(tmp_path):
+    bad = {"commit": ADI_COMMIT, "files": {"library/axi_test.v": "GPL-3.0-only"}}
+    root = make_tree(tmp_path, {"patches": []},
+                     NEW_FILE.format(spdx="// SPDX-License-Identifier: GPL-3.0-or-later"), adi=bad)
+    result = run(root)
+    assert result.returncode == 1
+    assert "disallowed license" in result.stderr
+
+
+def test_adi_hdl_headers_are_checked_when_a_tree_is_given(tmp_path):
+    root = make_tree(tmp_path, {"patches": []},
+                     NEW_FILE.format(spdx="// SPDX-License-Identifier: GPL-3.0-or-later"))
+    hdl = tmp_path / "hdl"
+    (hdl / "library").mkdir(parents=True)
+    (hdl / "library/axi_test.v").write_text("// SPDX short identifier: ADIBSD\nmodule axi_test;\n")
+    for name in ("LICENSE_ADIBSD", "LICENSE_GPL2", "LICENSE", "LICENSE_BSD-1-Clause"):
+        (hdl / name).write_text("license")
+    ok = subprocess.run([sys.executable, str(SCRIPT), str(root), "--hdl-tree", str(hdl)],
+                        capture_output=True, text=True)
+    assert ok.returncode == 0, ok.stderr
+    (hdl / "library/axi_test.v").write_text("module unlicensed;\n")
+    bad = subprocess.run([sys.executable, str(SCRIPT), str(root), "--hdl-tree", str(hdl)],
+                         capture_output=True, text=True)
+    assert bad.returncode == 1
+    assert "no allowed ADIBSD/GPL-2.0 header" in bad.stderr

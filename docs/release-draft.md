@@ -37,22 +37,18 @@ steps, not to compilation or source collection, and checkout does not persist cr
 
 ## Assets and checks
 
-The draft contains `e200-sd-novendor.img.xz`, its companion `.sha256`,
-`e200-sd-assembly.json`, `e200-sd-assemble.py`, `SHA256SUMS`, `QUICKSTART.md`,
-`RELEASE.md`, build/SD/release manifests, `source-materials.tar.gz` and
-`THIRD-PARTY-NOTICES.tar.gz`. QSPI
-byproducts, build logs and unrelated workspace files are excluded. Only metadata
-is uploaded as an Actions artifact.
+The draft contains `e200-sd.img.xz`, its companion `.sha256`, `e200-flash.py`,
+`e200-system_top.bit`, `SHA256SUMS`, `QUICKSTART.md`, `RELEASE.md`,
+build/SD/release manifests, `source-materials.tar.gz` and
+`THIRD-PARTY-NOTICES.tar.gz`. QSPI byproducts, build logs and unrelated
+workspace files are excluded. Only metadata is uploaded as an Actions artifact.
 
-`BOOT.bin` is this project's U-Boot SPL. MicroPhase's FPGA bitstream is not
-redistributed. Preparation finds it exactly once
-in the built SD image, zeroes those bytes and records their offsets, sizes and
-SHA256 in `e200-sd-assembly.json`. It then reassembles the image from the
-vendor files and refuses to continue unless the result is byte-identical to
-the built image. Users run `e200-sd-assemble.py` (Python 3.8+, standard library
-only). It downloads the official v0.39 `e200.zip` (or takes `--vendor-zip`),
-checks the archive and member SHA256 values, restores the two files and writes
-`e200-sd.img` only if its SHA256 matches the built image.
+`BOOT.bin` is this project's U-Boot SPL and the FPGA bitstream is the own
+`projects/e200` build. The release image is self-contained; preparation
+compresses the exact built image (no vendor redaction or assembler). The
+`e200-flash.py` asset writes it and sets `/e200.cfg` (`e200_2r2t=0|1`).
+`e200-system_top.bit` is the exact bitstream used in the image, for source
+builds without Vivado.
 
 `THIRD-PARTY-NOTICES.tar.gz` is generated from the collected sources: every
 Buildroot legal-info license text, plus the texts Buildroot does not cover
@@ -101,10 +97,10 @@ environment.
 Each new build starts with `hardware_validated: false` and distribution review
 incomplete, even if a previous image was tested. Complete the exact-image checks,
 including cold boot and the documented SSH/RX limits, and update the release
-notes with the image hash and qualification record. Reconcile runtime notices
-and the vendor FPGA sources/permissions described in the
-[licensing audit](licensing.md). The software-source collector is review material,
-not complete vendor clearance. Publication is a separate maintainer action.
+notes with the image hash and qualification record. Review the ADI HDL audit and
+the good-faith license statement in [licensing](licensing.md); the source
+bundle includes the pinned ADI HDL archive and project HDL patch series.
+Publication is a separate maintainer action.
 
 The generated quick start covers download/checksum, microSD writing and the
 stock lab Ethernet/login defaults. It directs users to the actual release notes

@@ -12,6 +12,7 @@ Rules:
 Exit status 0 when the tree is clean, 1 otherwise.
 """
 
+import argparse
 import json
 import re
 import sys
@@ -28,6 +29,8 @@ SPDX_RE = re.compile(
 )
 ALLOWED_PREFIX = "projects/e200/"
 MANIFEST = "configs/hdl-provenance.json"
+ADI_MANIFEST = "configs/adi-hdl-files.json"
+ADI_ALLOWED = ("ADIBSD", "BSD-1-Clause")
 ORIGIN_OURS = "ours"
 ORIGIN_ADI_RE = re.compile(r"^adi:\S+@[0-9a-f]{40}$")
 
@@ -104,7 +107,47 @@ def check_manifest(root, added_paths):
     return problems
 
 
-def check(root):
+def check_adi_manifest(root, hdl_tree=None):
+    """Verify the audit of the ADI HDL files used by the E200 project."""
+    problems = []
+    path = root / ADI_MANIFEST
+    if not path.is_file():
+        return [f"missing manifest {ADI_MANIFEST}"]
+    try:
+        manifest = json.loads(path.read_text())
+        lock = json.loads((root / "configs/fpga.lock.json").read_text())
+    except json.JSONDecodeError as exc:
+        return [f"{ADI_MANIFEST} is not valid JSON: {exc}"]
+    if manifest.get("commit") != lock.get("hdl", {}).get("commit"):
+        problems.append(f"{ADI_MANIFEST}: commit does not match configs/fpga.lock.json")
+    entries = manifest.get("files")
+    if not isinstance(entries, dict) or not entries:
+        return problems + [f"{ADI_MANIFEST} has no files map"]
+    for name, license_id in sorted(entries.items()):
+        if not (name.startswith("library/") or name.startswith("projects/common/")):
+            problems.append(f"{ADI_MANIFEST}: unexpected path {name}")
+        if not isinstance(license_id, str) or not any(
+                license_id.startswith(allowed) for allowed in ADI_ALLOWED):
+            problems.append(f"{ADI_MANIFEST}: {name} has a disallowed license {license_id!r}")
+        if hdl_tree is None:
+            continue
+        source = Path(hdl_tree) / name
+        if not source.is_file():
+            problems.append(f"{ADI_MANIFEST}: missing HDL source {name}")
+            continue
+        if "headerless" in str(license_id):
+            continue
+        head = source.read_text(errors="replace")[:8000]
+        if not re.search(r"ADIBSD|ADI specific BSD license|GNU General Public License|GPL-2\.0", head):
+            problems.append(f"{ADI_MANIFEST}: {name} has no allowed ADIBSD/GPL-2.0 header")
+    if hdl_tree is not None:
+        for name in ("LICENSE_ADIBSD", "LICENSE_GPL2", "LICENSE", "LICENSE_BSD-1-Clause"):
+            if not (Path(hdl_tree) / name).is_file():
+                problems.append(f"{ADI_MANIFEST}: missing license text {name}")
+    return problems
+
+
+def check(root, hdl_tree=None):
     root = Path(root)
     problems = []
 
@@ -135,18 +178,23 @@ def check(root):
         problems.append("the local patches add no files")
     else:
         problems.extend(check_manifest(root, added_paths))
+    problems.extend(check_adi_manifest(root, hdl_tree))
 
     return problems, len(added_paths)
 
 
 def main():
-    root = sys.argv[1] if len(sys.argv) > 1 else "."
-    problems, added = check(root)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", nargs="?", default=".")
+    parser.add_argument("--hdl-tree", help="pinned ADI HDL tree to check file headers")
+    args = parser.parse_args()
+    problems, added = check(args.root, args.hdl_tree)
     if problems:
         for problem in problems:
             print(f"provenance: {problem}", file=sys.stderr)
         return 1
-    print(f"provenance: {added} HDL files, licenses and manifest ok")
+    checked = " and ADI HDL headers" if args.hdl_tree else " and ADI HDL manifest"
+    print(f"provenance: {added} project HDL files, licenses{checked} ok")
     return 0
 
 

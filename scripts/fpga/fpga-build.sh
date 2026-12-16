@@ -33,6 +33,7 @@ git init -q "$work/hdl"
 git -C "$work/hdl" fetch -q --depth 1 "$hdl_repo" "$hdl_commit"
 git -C "$work/hdl" checkout -q FETCH_HEAD
 [ "$(git -C "$work/hdl" rev-parse HEAD)" = "$hdl_commit" ] || { echo 'HDL commit mismatch' >&2; exit 1; }
+python3 "$project_dir/scripts/fpga/check-provenance.py" "$project_dir" --hdl-tree "$work/hdl"
 
 i=0
 for url in $(get '"\n".join(p["url"] for p in d["patches"])'); do
