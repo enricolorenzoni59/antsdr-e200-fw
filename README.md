@@ -3,18 +3,25 @@
 Modern Linux firmware for **ANTSDR E200**, with libiio network streaming and a
 Docker build that assembles a complete microSD image. Independent community project.
 
-**Developer preview:** this candidate runs ADI Linux **6.12.120** and native
+**Developer preview:** this candidate runs ADI Linux **6.12.122** and native
 **libiio 1.1.0** (upstream `main` 53e7a2a8) throughout the firmware, including
 iiod, local tools and libad9361. Legacy network clients remain supported. The
 old library, ABI shim and recovery daemon are removed.
 
-The current image passed these checks:
+The Linux 6.12.120 image passed these checks:
 
 - SD write/readback and automatic boot after a physical power cycle;
 - local self-tests;
 - 10-minute native RX at 23 and 24 MS/s and legacy RX at 23 MS/s;
 - 10-minute native and legacy TX streams, plus single-frame and burst-tail
   delivery.
+
+The 6.12.122 candidate on the own FPGA bitstream passed the local self-test,
+native RX at 24 MS/s for 120 s without overflow, native TX at 20 MS/s and
+legacy TX at 9.14 MS/s for 60 s each without underflow while streaming, and
+internal TX→RX loopback; see [the validation record](docs/validation-2026-12-16-kernel-6.12.122.md).
+TX RF-gap measurement with a receiver, physical cold boot, 10-minute runs and
+dual-RX re-validation remain pending for this candidate.
 
 At 24 MS/s the board CPU is at its limit: new SSH sessions or libiio contexts
 during RX can cause overflow, so connect before capture or use 23 MS/s. See the
@@ -80,7 +87,7 @@ this is a source/build comparison, not a performance ranking or binary audit.
 
 | Firmware | Main purpose | Linux | Userspace | Boot / FPGA |
 | --- | --- | --- | --- | --- |
-| **This project, current candidate** | IIO IQ streaming; initial scope single RX | ADI **6.12.120**, GCC 15 | **Buildroot 2026.08.2**, BusyBox + Bash; native libiio/iiod **1.1.0** (upstream main), libad9361 v1 API port | U-Boot SPL + U-Boot **2026.10** built from source; official v0.39 FPGA; SD, rootfs in RAM |
+| **This project, current candidate** | IIO IQ streaming; initial scope single RX | ADI **6.12.122**, GCC 15 | **Buildroot 2026.08.2**, BusyBox + Bash; native libiio/iiod **1.1.0** (upstream main), libad9361 v1 API port | U-Boot SPL + U-Boot **2026.10** built from source; official v0.39 FPGA; SD, rootfs in RAM |
 | [MicroPhase IIO / v0.39](https://github.com/MicroPhase/antsdr-fw-patch) | Original Pluto-derived ANTSDR firmware | ADI **6.1.0** | **Buildroot 2023.02.5**, libiio 0.26 | Vendor U-Boot **2016.07** + FSBL; IIO FPGA |
 | [m1nl/e200-fw](https://github.com/m1nl/e200-fw) | Modernized E200 IIO firmware | ADI **6.1.70** | **Buildroot 2025.05.2**, libiio 0.26 | U-Boot **2016.07** + FSBL; rebuilds E200 HDL with Vivado 2023.2 |
 | [Tezuka / E200 profile](https://github.com/F5OEO/tezuka_fw) | Multi-board SDR, IIO, Maia-SDR and dashboard | ADI **6.12.77** | **Buildroot 2026.02**, integrated SDR apps | U-Boot **2025.01**; supplied E200 FSBL/FPGA, SD boot |

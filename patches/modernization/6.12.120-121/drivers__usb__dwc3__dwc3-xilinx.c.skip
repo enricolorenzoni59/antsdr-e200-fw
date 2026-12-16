@@ -1,0 +1,2 @@
+77c3663ea6ac0cf6eab1f45046fcc9d09c2e95bf962a499e733d1e2a92da55f5
+Upstream 6.12.121 changes ZynqMP USB3 reset and PHY teardown during probe and removal. The ADI dwc3-xilinx.c differs around that sequence. The E200 Zynq-7000 kernel keeps CONFIG_USB_DWC3 off and uses ChipIdea, so retain the ADI driver for this candidate and review the ZynqMP USB3 changes separately before enabling DWC3.
