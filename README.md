@@ -8,13 +8,20 @@ Docker build that assembles a complete microSD image. Independent community proj
 iiod, local tools and libad9361. Legacy network clients remain supported. The
 old library, ABI shim and recovery daemon are removed.
 
-The current image passed these checks:
+The Linux 6.12.120 image passed these checks:
 
 - SD write/readback and automatic boot after a physical power cycle;
 - local self-tests;
 - 10-minute native RX at 23 and 24 MS/s and legacy RX at 23 MS/s;
 - 10-minute native and legacy TX streams, plus single-frame and burst-tail
   delivery.
+
+The 6.12.122 candidate on the own FPGA bitstream passed the local self-test,
+native RX at 24 MS/s for 120 s without overflow, native TX at 20 MS/s and
+legacy TX at 9.14 MS/s for 60 s each without underflow while streaming, and
+internal TX→RX loopback; see [the validation record](docs/validation-2026-12-16-kernel-6.12.122.md).
+TX RF-gap measurement with a receiver, physical cold boot, 10-minute runs and
+dual-RX re-validation remain pending for this candidate.
 
 At 24 MS/s the board CPU is at its limit: new SSH sessions or libiio contexts
 during RX can cause overflow, so connect before capture or use 23 MS/s. See the
