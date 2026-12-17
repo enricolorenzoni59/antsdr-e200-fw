@@ -35,6 +35,9 @@ tested by replacing only the FIT on the dev7 test card (identical `BOOT.bin`,
   streaming (same end-of-stream idle bit);
 - three new SSH TCP connections during 30 s RX at 24 MS/s: no overflow; full
   authenticated SSH login unavailable from the test host;
+- physical cold boot (2026-12-17): automatic boot, kernel 6.12.122,
+  1000 Mb/s Ethernet, 4 IIO devices, 2 RX scan channels, iiod running, clean
+  dmesg and all 22 self-test checks PASS;
 - boot-time return to 2R2T (`e200.cfg=1`): 4 RX scan channels; dual-RX loopback
   matched RX1/RX2 at 5 MHz bypass and 97.5 kHz decimated, suppressed the 5 MHz
   tone in the decimated path, lag 0; restored to `e200.cfg=0` (2 channels) with
@@ -49,7 +52,6 @@ channel and path checks, and `e200.cfg` switching. See the
 
 Still pending for the 6.12.122 candidate:
 
-- physical cold boot;
 - TX RF-gap measurement with a receiver;
 - full authenticated new-SSH-session RX overflow re-test.
 

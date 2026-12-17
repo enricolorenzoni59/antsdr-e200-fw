@@ -27,9 +27,10 @@ streaming, and internal TX→RX loopback; see
 A 600 s 1R1T native RX run at 24 MS/s with one persistent context measured
 23.999 MS/s with 0 errors and overflow 0 at +3 s and +595 s; 600 s native TX
 at 20 MS/s and legacy 0.26 TX at 9.14 MS/s had no underflow while streaming
-(end-of-stream idle bit at the final poll). TX RF-gap measurement with a
-receiver, physical cold boot and a full authenticated new-SSH-session RX
-overflow re-test remain pending.
+(end-of-stream idle bit at the final poll). Physical cold boot passed on
+2026-12-17 (automatic boot, 1000 Mb/s Ethernet, 2 RX channels, iiod, clean dmesg,
+22/22 self-test). TX RF-gap measurement with a receiver and a full authenticated
+new-SSH-session RX overflow re-test remain pending.
 
 At 24 MS/s the board CPU is at its limit: new SSH sessions or libiio contexts
 during RX can cause overflow, so connect before capture or use 23 MS/s. See the
