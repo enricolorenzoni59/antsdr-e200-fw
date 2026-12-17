@@ -42,6 +42,7 @@ only the FIT (kernel, rootfs and FPGA payload) changed.
 | Dual-RX loopback, 100 kHz tone, decimated 3.84 MS/s | RX1 and RX2 peak 97.5 kHz; RX1 -17.98 dBFS, RX2 -18.57 dBFS; lag 0 samples, correlation 0.999778 |
 | 2R2T soak, 4 channels, 3.84 MS/s, 600 s | 2,303,983,616 samples, 3.84 MS/s average, 0 errors |
 | Restore `e200.cfg=0` | Reboot to single RX; 2 RX scan channels; kernel 6.12.122; ping 3/3, `iio_info` connected with 4 IIO devices; dmesg no oops/BUG/WARNING |
+| Physical cold boot (2026-12-17) | Passed: automatic boot after a power cycle; checked after ~20 s uptime: kernel `6.12.122-gb486fe824008-dirty`, Ethernet carrier 1 at 1000 Mb/s, 4 IIO devices, 2 RX scan channels, `iiod` running, dmesg with no oops/BUG/WARNING; `e200-selftest --rx-channels 1 --seconds 30` PASS all 22 checks |
 | dmesg after all runs | no oops, BUG or WARNING |
 
 TX streams were fed with a continuous waveform through native libiio 1.1.0
@@ -53,5 +54,5 @@ with DDS tones after the stream tests.
 
 - RF-receiver measurement of TX output gaps (no RTL-SDR was attached during
   this session).
-- Physical cold boot and a full authenticated new-SSH-session RX overflow re-test (new TCP SSH connections only were checked above).
+- A full authenticated new-SSH-session RX overflow re-test (new TCP SSH connections only were checked above).
 - RF receiver level/clipping checks and RF-gap measurement.
