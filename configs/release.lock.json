@@ -6,7 +6,7 @@
   "runtime_layout": "native-libiio-1",
   "hardware_qualification": "Linux 6.12.122 / libiio 1.1.0 image 4602d180: rebuilt FIT booted on the dev7 card with own FPGA bitstream, self-test PASS, native RX 24 MS/s (120 s, no overflow), native TX 20 MS/s and legacy 0.26 TX 9.14 MS/s (60 s each, no underflow while streaming), internal TX->RX DDS loopback, clean dmesg (docs/validation-2026-12-16-kernel-6.12.122.md); TX RF gap measurement with a receiver, physical cold boot, 10-minute runs, dual-RX and new-SSH RX overflow pending",
   "kernel": {
-    "version": "6.12.122",
+    "version": "6.12.123",
     "compiler": "GCC 15",
     "source_lock": "modernization.lock.json",
     "patch_series": "patches/linux/series",
