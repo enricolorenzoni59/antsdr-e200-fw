@@ -20,7 +20,7 @@
     },
     "linux": {
       "repo": "https://github.com/analogdevicesinc/linux.git",
-      "commit": "b486fe824008ce25f56036b03d891063e6f233a8"
+      "commit": "0a3c78de88e562724ea80b2e8d1b77b972be8014"
     },
     "u-boot": {
       "repo": "https://github.com/analogdevicesinc/u-boot.git",

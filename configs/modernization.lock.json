@@ -21,7 +21,7 @@
   },
   "kernel": {
     "adi_branch": "xlnx/release/v6.12.y-2026r1",
-    "adi_base_commit": "b486fe824008ce25f56036b03d891063e6f233a8",
+    "adi_base_commit": "0a3c78de88e562724ea80b2e8d1b77b972be8014",
     "stable_from": "6.12.77",
     "stable_target": "6.12.123",
     "stable_patches": [
@@ -210,8 +210,8 @@
         "sha256": "48ce19757f59d6d919ac001a34442c8587296d4008aadf0f48db636588df12c6"
       }
     ],
-    "prepared_diff_sha256": "144a26625cfa2e7503c359fc1e0f02494b584bcc9d105cf55eb3b466e8d627bf",
-    "prepared_files_sha256": "91055f27621a9a57bc2eae75cf5dbdcdd55d3151bb9f6e31bb012cfcc6157f5d"
+    "prepared_diff_sha256": "17966b33aa1bf70192ae200ca5985f31bf39efb20e29703a5ade43e63db42966",
+    "prepared_files_sha256": "4619c059bacde695e40fa67c87019c65e84c82f3b1b64f3ff13aec5a4bc4312b"
   },
   "zstd": {
     "version": "1.6.0",
